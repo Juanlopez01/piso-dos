@@ -59,6 +59,7 @@ export async function proxy(request: NextRequest) {
             request.nextUrl.pathname.startsWith('/streaming') ||
             request.nextUrl.pathname.startsWith('/escena') || // Landing 2E + cartelera pública de obras
             request.nextUrl.pathname.startsWith('/nueva-generacion') ||
+            request.nextUrl.pathname === '/verano' || // Teaser Verano Sin Pausa + form de contacto (sin login). OJO: /verano-leads (admin) queda protegido
             request.nextUrl.pathname.startsWith('/instalar') // 🚀 EL PASE VIP PARA MERCADO PAGO
 
         // 3. ¿El error es un PARPADEO de Supabase (red / servidor caído) o un
