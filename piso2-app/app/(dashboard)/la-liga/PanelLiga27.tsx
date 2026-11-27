@@ -454,7 +454,7 @@ function Inscripciones({ puedePagos }: { puedePagos: boolean }) {
         const r = await registrarPagoLiga27Action(concepto === 'cuota'
             ? { inscripcionId: insId, concepto, mes: hoy.getMonth() + 1, anio: hoy.getFullYear(), monto, metodo }
             : { inscripcionId: insId, concepto, monto, metodo })
-        if (r.ok) { toast.success('Pago registrado.'); cargar() } else toast.error(r.error || 'Error'); setBusy(null)
+        if (r.ok) { toast.success('Pago registrado.'); if (r.aviso) toast.warning(r.aviso); cargar() } else toast.error(r.error || 'Error'); setBusy(null)
     }
 
     const EST: Record<string, string> = { postulado: 'bg-amber-500/20 text-amber-300', aprobado: 'bg-green-500/20 text-green-300', bloqueado: 'bg-red-500/20 text-red-300', baja: 'bg-white/10 text-white/40' }
@@ -655,7 +655,7 @@ function PagosAlumnoModal({ inscripto, onClose, onChange }: { inscripto: any; on
         const monto = Number(montoStr.replace(/[^\d]/g, '')); if (!monto) return toast.error('Monto inválido.')
         setBusy('matricula')
         const r = await registrarPagoLiga27Action({ inscripcionId: inscripto.id, concepto: 'matricula', monto, metodo })
-        if (r.ok) { toast.success('Matrícula registrada.'); await cargar(); onChange() } else toast.error(r.error || 'Error')
+        if (r.ok) { toast.success('Matrícula registrada.'); if (r.aviso) toast.warning(r.aviso); await cargar(); onChange() } else toast.error(r.error || 'Error')
         setBusy(null)
     }
     const pagarCuota = async (mes: number, anio: number) => {
@@ -665,7 +665,7 @@ function PagosAlumnoModal({ inscripto, onClose, onChange }: { inscripto: any; on
         const monto = Number(montoStr.replace(/[^\d]/g, '')); if (!monto) return toast.error('Monto inválido.')
         setBusy(`cuota-${mes}`)
         const r = await registrarPagoLiga27Action({ inscripcionId: inscripto.id, concepto: 'cuota', mes, anio, monto, metodo })
-        if (r.ok) { toast.success(`Cuota ${MESES[mes]} registrada.`); await cargar(); onChange() } else toast.error(r.error || 'Error')
+        if (r.ok) { toast.success(`Cuota ${MESES[mes]} registrada.`); if (r.aviso) toast.warning(r.aviso); await cargar(); onChange() } else toast.error(r.error || 'Error')
         setBusy(null)
     }
 

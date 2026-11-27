@@ -608,7 +608,7 @@ export async function guardarPreciosLiga27Action(precios: { liga27_matricula?: n
 export async function registrarPagoLiga27Action(payload: {
     inscripcionId: string; concepto: 'matricula' | 'cuota' | 'examen_libre'
     mes?: number; anio?: number; monto: number; metodo: string
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; aviso?: string }> {
     const g = await gateStaff(); if (!g.ok) return { ok: false, error: g.error }
     const admin = getAdminClient()
     // Cuota: recepción la puede cargar por adelantado (no se bloquea por fecha),
@@ -632,8 +632,34 @@ export async function registrarPagoLiga27Action(payload: {
     })
     if (error) return { ok: false, error: error.message }
     await aplicarEfectoPagoLiga27(admin, payload.inscripcionId, payload.concepto)
+
+    // Si fue en EFECTIVO, lo asentamos en la caja de quien lo cobró (para que cuadre
+    // el arqueo). Transferencia / MP no van al cajón: quedan solo en Pagos La Liga.
+    let aviso: string | undefined
+    if ((payload.metodo || 'efectivo') === 'efectivo') {
+        const { data: turno } = await admin.from('caja_turnos')
+            .select('id').eq('usuario_id', g.userId).eq('estado', 'abierta')
+            .order('fecha_apertura', { ascending: false }).limit(1).maybeSingle()
+        if (turno) {
+            const { data: insc } = await admin.from('liga27_inscripciones').select('profile_id').eq('id', payload.inscripcionId).maybeSingle()
+            let nombre = ''
+            if (insc?.profile_id) {
+                const { data: p } = await admin.from('profiles').select('nombre_completo, nombre').eq('id', insc.profile_id).maybeSingle()
+                nombre = (p?.nombre_completo || p?.nombre || '').trim()
+            }
+            const label = payload.concepto === 'matricula' ? 'Matrícula' : payload.concepto === 'cuota' ? `Cuota ${payload.mes}/${payload.anio}` : 'Examen libre'
+            await admin.from('caja_movimientos').insert({
+                turno_id: turno.id, tipo: 'ingreso',
+                concepto: `La Liga 2027 · ${label}${nombre ? ' | ' + nombre : ''}`,
+                monto: Number(payload.monto) || 0, metodo_pago: 'efectivo', origen_referencia: 'liga27_pago',
+            })
+        } else {
+            aviso = 'El pago se registró, pero no tenés una caja abierta: el efectivo no entró a caja. Abrí tu caja o cargalo a mano.'
+        }
+    }
+
     revalidatePath('/la-liga')
-    return { ok: true }
+    return { ok: true, aviso }
 }
 
 // Padrón de pagos del alumno: matrícula + las 10 cuotas (marzo a diciembre) con
