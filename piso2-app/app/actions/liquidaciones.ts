@@ -9,6 +9,30 @@ const getAdminClient = () => createAdminClient(
     { auth: { persistSession: false, autoRefreshToken: false } }
 )
 
+// Fecha local (Argentina) YYYY-MM-DD de un timestamp. El docente carga el
+// contenido por día (clase_fecha), así que comparamos contra el día local.
+const argFecha = (iso: string) => {
+    try { return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }) }
+    catch { return (iso || '').slice(0, 10) }
+}
+
+// GATE DE PAGO AL DOCENTE: una clase de La Liga solo se liquida si el docente ya
+// cargó el contenido de esa clase (liga27_clases_contenido con contenido real) en
+// el día de la clase. El vínculo es por docente (= dueño de la disciplina) + fecha,
+// porque la clase de calendario no guarda la disciplina.
+async function laLigaClaseLiquidable(admin: ReturnType<typeof getAdminClient>, claseId: string): Promise<{ esLaLiga: boolean; liquidable: boolean }> {
+    const { data: c } = await admin.from('clases').select('es_la_liga, profesor_id, inicio').eq('id', claseId).maybeSingle()
+    if (!c || !c.es_la_liga) return { esLaLiga: !!c?.es_la_liga, liquidable: true }
+    if (!c.profesor_id) return { esLaLiga: true, liquidable: false }
+    const { data: discs } = await admin.from('liga27_disciplinas').select('id').eq('docente_id', c.profesor_id)
+    const discIds = (discs || []).map((d: any) => d.id)
+    if (!discIds.length) return { esLaLiga: true, liquidable: false }
+    const { data: cont } = await admin.from('liga27_clases_contenido')
+        .select('contenido').in('disciplina_id', discIds).eq('clase_fecha', argFecha(c.inicio))
+    const liquidable = (cont || []).some((x: any) => x.contenido && String(x.contenido).trim())
+    return { esLaLiga: true, liquidable }
+}
+
 // ============================================================================
 // PAGOS LA LIGA — panel para recepción/admin: por cada profe de La Liga, su
 // Alias/CBU y cuánto pagarle en el mes (clases × valor fijo), qué está pagado y
@@ -34,16 +58,51 @@ export async function getPagosLigaAction(anio: number, mes: number) {
     const porProfe: Record<string, any> = {}
     for (const c of (clases || []) as any[]) {
         if (!c.profesor_id) continue
-        const p = (porProfe[c.profesor_id] ||= { profesor_id: c.profesor_id, clases: 0, total: 0, pagadas: 0, pendientes: 0, montoPagado: 0, montoPendiente: 0, detalle: [] })
+        const p = (porProfe[c.profesor_id] ||= { profesor_id: c.profesor_id, clases: 0, total: 0, pagadas: 0, detalle: [] })
         const valor = Number(c.valor_acuerdo || 0)
         p.clases++; p.total += valor
-        if (c.pagado_profe) { p.pagadas++; p.montoPagado += valor }
-        else { p.pendientes++; p.montoPendiente += valor }
-        p.detalle.push({ id: c.id, nombre: c.nombre, fecha: c.inicio, valor, pagado: !!c.pagado_profe })
+        if (c.pagado_profe) p.pagadas++
+        p.detalle.push({ id: c.id, nombre: c.nombre, fecha: c.inicio, valor, pagado: !!c.pagado_profe, conContenido: false })
     }
 
     const ids = Object.keys(porProfe)
     if (!ids.length) return { ok: true as const, profes: [] }
+
+    // GATE DE PAGO: qué días cargó contenido cada docente este mes (contenido real).
+    // Una clase sin contenido queda "retenida" (no se liquida hasta que el docente
+    // la cargue). Vínculo docente (dueño de disciplina) + día.
+    const desdeD = `${anio}-${String(mes).padStart(2, '0')}-01`
+    const nY = mes === 12 ? anio + 1 : anio, nM = mes === 12 ? 1 : mes + 1
+    const hastaD = `${nY}-${String(nM).padStart(2, '0')}-01`
+    const { data: discs } = await admin.from('liga27_disciplinas').select('id, docente_id').in('docente_id', ids)
+    const discToDoc: Record<string, string> = {}
+    const discIds: string[] = []
+    for (const d of (discs || []) as any[]) { if (d.docente_id) { discToDoc[d.id] = d.docente_id; discIds.push(d.id) } }
+    const contPorDoc: Record<string, Set<string>> = {}
+    if (discIds.length) {
+        const { data: conts } = await admin.from('liga27_clases_contenido')
+            .select('disciplina_id, clase_fecha, contenido').in('disciplina_id', discIds)
+            .gte('clase_fecha', desdeD).lt('clase_fecha', hastaD)
+        for (const c of (conts || []) as any[]) {
+            if (!(c.contenido && String(c.contenido).trim())) continue
+            const doc = discToDoc[c.disciplina_id]; if (!doc) continue
+            (contPorDoc[doc] ||= new Set()).add(c.clase_fecha)
+        }
+    }
+    // Marcar cada clase con si tiene contenido y consolidar montos por profe.
+    for (const id of ids) {
+        const p = porProfe[id]
+        const dias = contPorDoc[id]
+        let pendientes = 0, montoPendiente = 0, montoPagado = 0, retenidas = 0, montoRetenido = 0
+        for (const d of p.detalle) {
+            d.conContenido = !!dias?.has(argFecha(d.fecha))
+            if (d.pagado) { montoPagado += d.valor; continue }
+            if (d.conContenido) { pendientes++; montoPendiente += d.valor }
+            else { retenidas++; montoRetenido += d.valor }
+        }
+        p.pendientes = pendientes; p.montoPendiente = montoPendiente; p.montoPagado = montoPagado
+        p.retenidas = retenidas; p.montoRetenido = montoRetenido
+    }
 
     // Datos de los profes (nombre + alias/cbu).
     const { data: perfiles } = await admin.from('profiles').select('id, nombre_completo, alias_cbu').in('id', ids)
@@ -70,10 +129,11 @@ export async function getPagosLigaAction(anio: number, mes: number) {
         return {
             profesor_id: id, nombre, alias_cbu: info[id]?.alias_cbu || null,
             clases: p.clases, total: p.total, pagadas: p.pagadas, pendientes: p.pendientes,
+            retenidas: p.retenidas, montoRetenido: p.montoRetenido,
             montoPagado: p.montoPagado, montoPendiente: p.montoPendiente,
             medio, detalle: p.detalle,
         }
-    }).sort((a, b) => b.montoPendiente - a.montoPendiente || a.nombre.localeCompare(b.nombre))
+    }).sort((a, b) => b.montoPendiente - a.montoPendiente || b.montoRetenido - a.montoRetenido || a.nombre.localeCompare(b.nombre))
 
     return { ok: true as const, profes }
 }
@@ -124,6 +184,12 @@ export async function pagarClaseProfeAction(
     if (!session?.user) return { success: false, error: 'No autorizado' }
 
     try {
+        // GATE DE PAGO: no se liquida una clase de La Liga sin el contenido cargado.
+        const chk = await laLigaClaseLiquidable(getAdminClient(), claseId)
+        if (chk.esLaLiga && !chk.liquidable) {
+            return { success: false, error: 'No se puede liquidar: el docente todavía no cargó el contenido de esta clase. Cuando lo cargue, se habilita el pago.' }
+        }
+
         const { data: perfil } = await supabase
             .from('profiles')
             .select('rol')

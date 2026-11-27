@@ -5,10 +5,11 @@ import { Loader2, Wallet, RefreshCw, Copy, Check, ChevronDown, GraduationCap, Ba
 import { toast, Toaster } from 'sonner'
 import { getPagosLigaAction, pagarClaseProfeAction } from '@/app/actions/liquidaciones'
 
-type Detalle = { id: string; nombre: string; fecha: string; valor: number; pagado: boolean }
+type Detalle = { id: string; nombre: string; fecha: string; valor: number; pagado: boolean; conContenido: boolean }
 type ProfePago = {
     profesor_id: string; nombre: string; alias_cbu: string | null
     clases: number; total: number; pagadas: number; pendientes: number
+    retenidas: number; montoRetenido: number
     montoPagado: number; montoPendiente: number; medio: Record<string, number>; detalle: Detalle[]
 }
 
@@ -43,7 +44,8 @@ export default function PagosLigaPage() {
     // Marca como pagadas una o varias clases de un profe con el medio elegido.
     // Reusa el flujo de Liquidaciones (descuenta de caja + deja la clase pagada).
     const pagar = async (clases: Detalle[], metodo: 'efectivo' | 'transferencia', nombreProfe: string, key: string) => {
-        const pend = clases.filter(c => !c.pagado)
+        // Solo se pagan las clases con contenido cargado (el resto queda retenido).
+        const pend = clases.filter(c => !c.pagado && c.conContenido)
         if (!pend.length) return
         if (!confirm(`¿Registrar el pago de ${pend.length} clase(s) a ${nombreProfe} por ${pesos(pend.reduce((a, c) => a + c.valor, 0))} en ${metodo}?`)) return
         setPagando(key)
@@ -64,6 +66,7 @@ export default function PagosLigaPage() {
 
     const totalPendiente = profes.reduce((a, p) => a + p.montoPendiente, 0)
     const totalMes = profes.reduce((a, p) => a + p.total, 0)
+    const totalRetenido = profes.reduce((a, p) => a + (p.montoRetenido || 0), 0)
 
     return (
         <div className="p-4 md:p-8 min-h-screen bg-[#050505] text-white pb-24">
@@ -92,7 +95,7 @@ export default function PagosLigaPage() {
                 <div className="bg-[#0b0b0d] border border-white/10 rounded-2xl p-10 text-center text-sm text-gray-500">No hay clases de La Liga en {MESES[mes - 1]}.</div>
             ) : (
                 <>
-                    <div className="grid grid-cols-2 gap-3 mb-6">
+                    <div className={`grid gap-3 mb-6 ${totalRetenido > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
                         <div className="bg-[#0b0b0d] border border-white/10 rounded-2xl p-4">
                             <div className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-1">Total del mes</div>
                             <div className="text-2xl font-black">{pesos(totalMes)}</div>
@@ -101,6 +104,12 @@ export default function PagosLigaPage() {
                             <div className="text-amber-400/80 text-[10px] font-bold uppercase tracking-widest mb-1">Falta pagar</div>
                             <div className="text-2xl font-black text-amber-400">{pesos(totalPendiente)}</div>
                         </div>
+                        {totalRetenido > 0 && (
+                            <div className="bg-[#0b0b0d] border border-rose-500/30 rounded-2xl p-4">
+                                <div className="text-rose-400/80 text-[10px] font-bold uppercase tracking-widest mb-1">Retenido · sin contenido</div>
+                                <div className="text-2xl font-black text-rose-400">{pesos(totalRetenido)}</div>
+                            </div>
+                        )}
                     </div>
 
                     <div className="space-y-3">
@@ -113,13 +122,14 @@ export default function PagosLigaPage() {
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="min-w-0">
                                                 <div className="font-black text-lg truncate">{p.nombre}</div>
-                                                <div className="text-[11px] text-gray-500">{p.clases} clase{p.clases === 1 ? '' : 's'} · {p.pagadas} pagada{p.pagadas === 1 ? '' : 's'} · {p.pendientes} pendiente{p.pendientes === 1 ? '' : 's'}</div>
+                                                <div className="text-[11px] text-gray-500">{p.clases} clase{p.clases === 1 ? '' : 's'} · {p.pagadas} pagada{p.pagadas === 1 ? '' : 's'} · {p.pendientes} pendiente{p.pendientes === 1 ? '' : 's'}{p.retenidas > 0 ? ` · ${p.retenidas} sin contenido` : ''}</div>
                                             </div>
                                             <div className="text-right shrink-0">
                                                 <div className="text-lg font-black">{pesos(p.total)}</div>
                                                 {p.montoPendiente > 0
                                                     ? <div className="text-[11px] font-bold text-amber-400">Falta {pesos(p.montoPendiente)}</div>
-                                                    : <div className="text-[11px] font-bold text-[#D4E655]">Todo pagado ✓</div>}
+                                                    : (p.retenidas > 0 ? null : <div className="text-[11px] font-bold text-[#D4E655]">Todo pagado ✓</div>)}
+                                                {p.retenidas > 0 && <div className="text-[11px] font-bold text-rose-400">Retenido {pesos(p.montoRetenido)}</div>}
                                             </div>
                                         </div>
 
@@ -170,12 +180,14 @@ export default function PagosLigaPage() {
                                                         <span className="font-bold">{pesos(d.valor)}</span>
                                                         {d.pagado
                                                             ? <span className="text-[9px] font-black uppercase bg-[#D4E655]/15 text-[#D4E655] rounded-full px-2 py-0.5">Pagada</span>
-                                                            : (
-                                                                <span className="flex items-center gap-1">
-                                                                    <button disabled={pagando === d.id} onClick={() => pagar([d], 'efectivo', p.nombre, d.id)} title="Pagar en efectivo" className="text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 rounded-full px-2 py-0.5 hover:bg-emerald-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Efec'}</button>
-                                                                    <button disabled={pagando === d.id} onClick={() => pagar([d], 'transferencia', p.nombre, d.id)} title="Pagar por transferencia" className="text-[9px] font-black uppercase bg-sky-500/15 text-sky-300 border border-sky-500/25 rounded-full px-2 py-0.5 hover:bg-sky-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Transf'}</button>
-                                                                </span>
-                                                            )}
+                                                            : !d.conContenido
+                                                                ? <span title="El docente no cargó el contenido de esta clase. Hasta que lo cargue no se puede liquidar." className="text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/25 rounded-full px-2 py-0.5">Falta contenido</span>
+                                                                : (
+                                                                    <span className="flex items-center gap-1">
+                                                                        <button disabled={pagando === d.id} onClick={() => pagar([d], 'efectivo', p.nombre, d.id)} title="Pagar en efectivo" className="text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 rounded-full px-2 py-0.5 hover:bg-emerald-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Efec'}</button>
+                                                                        <button disabled={pagando === d.id} onClick={() => pagar([d], 'transferencia', p.nombre, d.id)} title="Pagar por transferencia" className="text-[9px] font-black uppercase bg-sky-500/15 text-sky-300 border border-sky-500/25 rounded-full px-2 py-0.5 hover:bg-sky-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Transf'}</button>
+                                                                    </span>
+                                                                )}
                                                     </span>
                                                 </div>
                                             ))}
@@ -187,7 +199,7 @@ export default function PagosLigaPage() {
                     </div>
 
                     <p className="text-[11px] text-gray-600 mt-6 leading-relaxed">
-                        El alias/CBU lo carga cada profe en su perfil. El estado (pagada/pendiente) y el medio salen de las liquidaciones de caja. Para registrar un pago seguís usando Liquidaciones; acá tenés a mano a quién transferir y cuánto.
+                        El alias/CBU lo carga cada profe en su perfil. El estado (pagada/pendiente) y el medio salen de las liquidaciones de caja. <b className="text-rose-400/90">Una clase sin el contenido cargado por el docente queda retenida</b> y no se puede liquidar hasta que la cargue (desde su portal docente).
                     </p>
                 </>
             )}
