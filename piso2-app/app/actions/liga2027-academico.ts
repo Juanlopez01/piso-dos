@@ -124,7 +124,8 @@ export async function getExamenesDisciplinaLiga27Action(disciplinaId: string) {
 export async function guardarExamenLiga27Action(payload: {
     id?: string; disciplina_id: string; numero: 1 | 2; fecha?: string | null; libera_bloque?: boolean
 }): Promise<{ ok: boolean; error?: string }> {
-    const g = await gate(['admin', 'recepcion']); if (!g.ok) return { ok: false, error: g.error }
+    // El docente de la disciplina asigna el día de examen (o el staff).
+    const g = await gateDocenteODisciplina(payload.disciplina_id); if (!g.ok) return { ok: false, error: g.error }
     const admin = getAdminClient()
     const row: any = { disciplina_id: payload.disciplina_id, numero: payload.numero, fecha: payload.fecha || null, libera_bloque: !!payload.libera_bloque }
     const { error } = payload.id
@@ -517,7 +518,8 @@ export async function getProgramaDisciplinaLiga27Action(disciplinaId: string) {
 export async function guardarProgramaLiga27Action(payload: {
     id?: string; disciplina_id: string; bloque?: number; titulo?: string; contenido?: string; bloqueado?: boolean; orden?: number
 }): Promise<{ ok: boolean; error?: string }> {
-    const g = await gate(['admin', 'recepcion']); if (!g.ok) return { ok: false, error: g.error }
+    // El docente de la disciplina arma su programa (o el staff).
+    const g = await gateDocenteODisciplina(payload.disciplina_id); if (!g.ok) return { ok: false, error: g.error }
     const admin = getAdminClient()
     const row: any = {
         disciplina_id: payload.disciplina_id, bloque: payload.bloque ?? 1,

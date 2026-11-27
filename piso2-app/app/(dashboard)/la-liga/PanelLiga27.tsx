@@ -15,12 +15,10 @@ import {
 import { buscarPerfilesAction } from '@/app/actions/consultas'
 import {
     getDisciplinasLiga27Action, getDocentesLiga27Action, guardarDisciplinaLiga27Action,
-    getExamenesDisciplinaLiga27Action, guardarExamenLiga27Action,
-    getProgramaDisciplinaLiga27Action, guardarProgramaLiga27Action,
     getLibresLiga27Action, resolverLibreLiga27Action,
     getBeneficiosLiga27Action, guardarBeneficiosLiga27Action, getAsistenciaInscripcionLiga27Action,
 } from '@/app/actions/liga2027-academico'
-import { AsistenciaEditor, ClaseEditor, NotasEditor } from './editores'
+import { AsistenciaEditor, ClaseEditor, NotasEditor, ExamenEditor, ProgramaEditor } from './editores'
 import { Loader2, Check, X, MessageSquare, Link2, Send, Plus } from 'lucide-react'
 import { cuotasHabilitadas, CUOTAS_DESDE_LABEL } from '@/lib/liga27'
 import { telWa } from '@/utils/telWa'
@@ -171,81 +169,14 @@ function Academico() {
                                 <button key={k} onClick={() => setSub(k)} className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${sub === k ? 'border-[#D4E655] text-white font-semibold' : 'border-transparent text-white/40 hover:text-white/70'}`}>{l}</button>
                             ))}
                         </div>
-                        {sub === 'examenes' && <Examenes disciplinaId={sel} key={sel + 'e'} />}
-                        {sub === 'programa' && <Programa disciplinaId={sel} key={sel + 'p'} />}
+                        {sub === 'examenes' && <ExamenEditor disciplinaId={sel} key={sel + 'e'} />}
+                        {sub === 'programa' && <ProgramaEditor disciplinaId={sel} key={sel + 'p'} />}
                         {sub === 'asistencia' && <AsistenciaEditor disciplinaId={sel} key={sel + 'a'} />}
                         {sub === 'clase' && <ClaseEditor disciplinaId={sel} key={sel + 'c'} />}
                         {sub === 'notas' && <NotasEditor disciplinaId={sel} key={sel + 'n'} />}
                     </>
                 )}
             </div>
-        </div>
-    )
-}
-
-function Examenes({ disciplinaId }: { disciplinaId: string }) {
-    const [exs, setExs] = useState<any[]>([])
-    const [cargando, setCargando] = useState(true)
-    const cargar = async () => { setCargando(true); setExs(await getExamenesDisciplinaLiga27Action(disciplinaId)); setCargando(false) }
-    useEffect(() => { cargar() }, [disciplinaId])
-    const guardar = async (numero: 1 | 2, fecha: string, libera: boolean) => {
-        const r = await guardarExamenLiga27Action({ disciplina_id: disciplinaId, numero, fecha: fecha || null, libera_bloque: libera })
-        if (r.ok) { toast.success('Examen guardado.'); cargar() } else toast.error(r.error || 'Error')
-    }
-    if (cargando) return <Loader2 className="animate-spin text-white/40" />
-    return (
-        <div className="space-y-3">
-            {[1, 2].map(n => {
-                const e = exs.find(x => x.numero === n)
-                return (
-                    <div key={n} className={`${card} flex items-center gap-3 flex-wrap`}>
-                        <span className="text-sm font-semibold w-24">Examen {n}</span>
-                        <input type="date" defaultValue={e?.fecha || ''} id={`ex-${disciplinaId}-${n}`} className={`${input} w-auto`} />
-                        <label className="flex items-center gap-2 text-xs text-white/60"><input type="checkbox" defaultChecked={!!e?.libera_bloque} id={`lib-${disciplinaId}-${n}`} /> Libera el bloque 2</label>
-                        <button onClick={() => {
-                            const f = (document.getElementById(`ex-${disciplinaId}-${n}`) as HTMLInputElement)?.value
-                            const l = (document.getElementById(`lib-${disciplinaId}-${n}`) as HTMLInputElement)?.checked
-                            guardar(n as 1 | 2, f, l)
-                        }} className={`${btn} bg-[#D4E655] text-black`}>{e ? 'Actualizar' : 'Crear'}</button>
-                    </div>
-                )
-            })}
-        </div>
-    )
-}
-
-function Programa({ disciplinaId }: { disciplinaId: string }) {
-    const [items, setItems] = useState<any[]>([])
-    const [cargando, setCargando] = useState(true)
-    const [edit, setEdit] = useState<any | null>(null)
-    const cargar = async () => { setCargando(true); setItems(await getProgramaDisciplinaLiga27Action(disciplinaId)); setCargando(false) }
-    useEffect(() => { cargar() }, [disciplinaId])
-    const guardar = async () => {
-        const r = await guardarProgramaLiga27Action({ id: edit.id, disciplina_id: disciplinaId, bloque: Number(edit.bloque) || 1, titulo: edit.titulo, contenido: edit.contenido, bloqueado: !!edit.bloqueado, orden: Number(edit.orden) || 0 })
-        if (r.ok) { toast.success('Guardado.'); setEdit(null); cargar() } else toast.error(r.error || 'Error')
-    }
-    if (cargando) return <Loader2 className="animate-spin text-white/40" />
-    return (
-        <div className="space-y-3">
-            {!edit && <button onClick={() => setEdit({ bloque: 1, orden: items.length })} className={`${btn} bg-[#D4E655] text-black flex items-center gap-1`}><Plus size={14} /> Agregar ítem al programa</button>}
-            {edit && (
-                <div className={`${card} space-y-3`}>
-                    <div className="grid grid-cols-2 gap-2">
-                        <div><label className="text-xs text-white/50">Bloque</label><select value={edit.bloque ?? 1} onChange={e => setEdit({ ...edit, bloque: Number(e.target.value) })} className={input}><option value={1}>1</option><option value={2}>2</option></select></div>
-                        <div><label className="text-xs text-white/50">Orden</label><input type="number" value={edit.orden ?? 0} onChange={e => setEdit({ ...edit, orden: e.target.value })} className={input} /></div>
-                    </div>
-                    <div><label className="text-xs text-white/50">Título</label><input value={edit.titulo || ''} onChange={e => setEdit({ ...edit, titulo: e.target.value })} className={input} /></div>
-                    <div><label className="text-xs text-white/50">Contenido</label><textarea value={edit.contenido || ''} onChange={e => setEdit({ ...edit, contenido: e.target.value })} className={input} rows={4} /></div>
-                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!edit.bloqueado} onChange={e => setEdit({ ...edit, bloqueado: e.target.checked })} /> Bloqueado (gris para el alumno hasta liberar)</label>
-                    <div className="flex gap-2"><button onClick={guardar} className={`${btn} bg-[#D4E655] text-black`}>Guardar</button><button onClick={() => setEdit(null)} className={`${btn} bg-white/5 text-white/60`}>Cancelar</button></div>
-                </div>
-            )}
-            {items.map(it => (
-                <div key={it.id} className="flex items-center justify-between bg-white/5 rounded-lg px-3 py-2">
-                    <span className="text-sm">Bloque {it.bloque}{it.titulo ? ` · ${it.titulo}` : ''} {it.bloqueado && <span className="text-[11px] text-white/40">(bloqueado)</span>}</span>
-                    <button onClick={() => setEdit(it)} className="text-[11px] text-white/40 hover:text-white">editar</button>
-                </div>
-            ))}
         </div>
     )
 }
