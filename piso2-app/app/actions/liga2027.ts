@@ -18,6 +18,7 @@ import { revalidatePath } from 'next/cache'
 import crypto from 'crypto'
 import { aplicarEfectoPagoLiga27 } from '@/app/actions/_liga27-pago'
 import { cuotasHabilitadas, CUOTAS_DESDE_LABEL, CUOTAS_DESDE, esCuotaValida, mesesCuota } from '@/lib/liga27'
+import { buscarOCrearAlumno } from '@/lib/liga27-alumno'
 
 const getAdminClient = () => createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -168,41 +169,7 @@ export async function urlPagoMiLiga27Action(pagoId: string): Promise<{ ok: boole
     return { ok: true, url: `${SITE()}/liga2027/pagar/${pago.id}?t=${pago.token}` }
 }
 
-// Busca un alumno de 2M por email; si no existe, lo crea (rol 'alumno'). Devuelve
-// su profiles.id. El profiles se crea solo por trigger desde user_metadata.
-async function buscarOCrearAlumno(admin: ReturnType<typeof getAdminClient>, datos: {
-    email: string; nombre?: string; apellido?: string; telefono?: string
-}): Promise<{ ok: boolean; profileId?: string; creado?: boolean; error?: string }> {
-    const email = (datos.email || '').trim().toLowerCase()
-    if (!emailOk(email)) return { ok: false, error: 'La postulación no tiene un email válido.' }
-
-    const { data: existente } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()
-    if (existente?.id) return { ok: true, profileId: existente.id, creado: false }
-
-    // Cuenta nueva: contraseña aleatoria; el alumno la define con el link de
-    // recuperación que va en la bienvenida.
-    const nombre = (datos.nombre || '').trim()
-    const apellido = (datos.apellido || '').trim()
-    const { data, error } = await admin.auth.admin.createUser({
-        email,
-        password: crypto.randomBytes(12).toString('hex'),
-        email_confirm: true,
-        user_metadata: {
-            nombre, apellido,
-            nombre_completo: `${nombre} ${apellido}`.trim() || nombre,
-            telefono: datos.telefono?.trim() || null,
-            rol: 'alumno',
-        },
-    })
-    if (error) {
-        if (error.message.includes('already registered')) {
-            const { data: ex2 } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()
-            if (ex2?.id) return { ok: true, profileId: ex2.id, creado: false }
-        }
-        return { ok: false, error: error.message }
-    }
-    return { ok: true, profileId: data.user.id, creado: true }
-}
+// buscarOCrearAlumno vive en @/lib/liga27-alumno (lo comparte audiciones.ts).
 
 // ════════════════════════════════════════════════════════════════════════════
 // LANDING / LANZAMIENTOS (público + admin)
