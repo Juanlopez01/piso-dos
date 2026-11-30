@@ -568,8 +568,11 @@ export async function getMiAcademicoLiga27Action(): Promise<any | null> {
     const uid = session?.user?.id
     if (!uid) return null
     const admin = getAdminClient()
+    // Historial de ediciones anteriores (módulo viejo liga_evaluaciones). Para que
+    // el alumno siga viendo sus notas 2026 aunque su perfil ya corra La Liga 2027.
+    const historial2026 = await historialLegacyPorAlumno(admin, uid)
     const { data: ins } = await admin.from('liga27_inscripciones').select('id, letra_actual, promedio_letra, promedio_num').eq('profile_id', uid).order('creado_at', { ascending: false }).limit(1).maybeSingle()
-    if (!ins) return { inscripcion: null, evaluaciones: [], asistencias: [], programa: [], beneficios: await beneficiosParaAlumno(admin) }
+    if (!ins) return { inscripcion: null, evaluaciones: [], asistencias: [], programa: [], beneficios: await beneficiosParaAlumno(admin), historial2026 }
 
     const { data: disciplinas } = await admin.from('liga27_disciplinas').select('id, nombre, bloque, orden').eq('activa', true).order('orden', { ascending: true })
     const discIds = (disciplinas || []).map((d: any) => d.id)
@@ -621,5 +624,38 @@ export async function getMiAcademicoLiga27Action(): Promise<any | null> {
     // Beneficios de las 3 categorías (la activa es la letra del alumno).
     const beneficios = await beneficiosParaAlumno(admin)
 
-    return { inscripcion: ins, evaluaciones, asistencias, programa, beneficios }
+    return { inscripcion: ins, evaluaciones, asistencias, programa, beneficios, historial2026 }
+}
+
+// Notas de ediciones anteriores de La Liga (módulo viejo `liga_evaluaciones`,
+// por clase + criterios), agrupadas por cuatrimestre. Se muestran de solo lectura
+// en la pestaña "2026" del perfil del alumno.
+async function historialLegacyPorAlumno(admin: ReturnType<typeof getAdminClient>, uid: string): Promise<{ cuatris: any[] }> {
+    const { data: evals } = await admin.from('liga_evaluaciones')
+        .select('clase_id, cuatrimestre, anio, nota_final, aprobado, requiere_recuperatorio, criterios_notas, observaciones_docente, feedback_docente, created_at')
+        .eq('alumno_id', uid).order('created_at', { ascending: true })
+    if (!evals?.length) return { cuatris: [] }
+    const ids = [...new Set(evals.map((e: any) => e.clase_id).filter(Boolean))]
+    const { data: cls } = ids.length ? await admin.from('clases').select('id, nombre, liga_nivel').in('id', ids) : { data: [] as any[] }
+    const clById: Record<string, any> = {}; for (const c of (cls || [])) clById[c.id] = c
+    const byCuatri: Record<string, any[]> = {}
+    for (const e of evals as any[]) {
+        const cuatri = e.cuatrimestre || (e.anio ? String(e.anio) : 'Histórico')
+        const crit = (e.criterios_notas && typeof e.criterios_notas === 'object')
+            ? Object.entries(e.criterios_notas).filter(([, v]) => v !== null && v !== '').map(([k, v]) => ({ nombre: k, nota: Number(v) }))
+            : []
+        const notaNum = e.nota_final === null || e.nota_final === undefined ? null : Number(e.nota_final)
+            ; (byCuatri[cuatri] ||= []).push({
+                materia: (clById[e.clase_id]?.nombre || 'Clase').trim(),
+                nivel: clById[e.clase_id]?.liga_nivel ?? null,
+                nota: notaNum !== null && isNaN(notaNum) ? null : notaNum,
+                aprobado: !!e.aprobado,
+                recuperatorio: !!e.requiere_recuperatorio,
+                criterios: crit,
+                observaciones: (e.observaciones_docente || e.feedback_docente || '').trim() || null,
+            })
+    }
+    const label = (c: string) => c === '2026-1' ? '1.º cuatrimestre 2026' : c === '2026-2' ? '2.º cuatrimestre 2026' : c
+    const cuatris = Object.keys(byCuatri).sort().map(c => ({ cuatri: c, label: label(c), items: byCuatri[c] }))
+    return { cuatris }
 }
