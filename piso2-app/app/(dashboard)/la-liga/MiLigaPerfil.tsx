@@ -214,7 +214,12 @@ function TabBeneficios({ letra, beneficios }: { letra: string; beneficios?: { le
 }
 
 export default function MiLigaPerfil({ data, academico }: { data: MiLiga27; academico?: any }) {
-    const [tab, setTab] = useState('evaluaciones')
+    // Mientras el 2027 no tenga nada cargado y el alumno tenga notas 2026, el perfil
+    // arranca mostrando el ciclo 2026 (su ciclo vigente). Cuando se cargue el 2027
+    // (disciplinas/evaluaciones), vuelve a arrancar en Evaluaciones automáticamente.
+    const hay2026 = !!academico?.historial2026?.cuatris?.length
+    const hay2027 = !!academico?.evaluaciones?.length
+    const [tab, setTab] = useState(hay2026 && !hay2027 ? 'historial2026' : 'evaluaciones')
     const [pagando, setPagando] = useState<string | null>(null)
     const { perfil, inscripcion, pagos, bloqueado } = data
     const letra = inscripcion?.letra_actual || inscripcion?.promedio_letra || '—'
@@ -317,7 +322,7 @@ export default function MiLigaPerfil({ data, academico }: { data: MiLiga27; acad
 
                 {/* Tabs (la de 2026 aparece solo si el alumno tiene notas viejas) */}
                 <div className="mt-8 flex gap-1 border-b border-white/10 overflow-x-auto">
-                    {[...TABS, ...(academico?.historial2026?.cuatris?.length ? [{ key: 'historial2026', label: '2026', icon: History }] : [])].map(t => {
+                    {[...TABS, ...(academico?.historial2026?.cuatris?.length ? [{ key: 'historial2026', label: 'Ciclo 2026', icon: History }] : [])].map(t => {
                         const Icon = t.icon
                         const active = tab === t.key
                         return (
