@@ -12,7 +12,7 @@ import {
     CheckCircle2, AlertCircle, Users, ClipboardEdit, Save, FileText,
     Search, UserCog, UserMinus, Star, Send, Trash2, Clock, Settings2, Percent,
     X, Coins, CalendarDays, Activity, XCircle, Eye, Calendar, MapPin, User,
-    Image as ImageIcon, CheckSquare, ChevronDown, ChevronUp
+    Image as ImageIcon, CheckSquare, ChevronDown, ChevronUp, ArrowLeft
 } from 'lucide-react'
 import { format, isToday } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -77,6 +77,7 @@ function LaLigaContent() {
     const [procesandoPago, setProcesandoPago] = useState(false)
     const [adminTab, setAdminTab] = useState<'evaluaciones' | 'notas' | 'gestion' | 'comunicados' | 'precios' | 'clases' | 'estadisticas' | 'liga2027'>('evaluaciones')
     // Pestaña "Notas" (staff): boletín por alumno
+    const notasDetailRef = useRef<HTMLDivElement>(null)
     const [notasAlumnoSel, setNotasAlumnoSel] = useState<any>(null)
     const [notasDeAlumno, setNotasDeAlumno] = useState<any[]>([])
     const [loadingNotasAlumno, setLoadingNotasAlumno] = useState(false)
@@ -426,6 +427,7 @@ function LaLigaContent() {
     const cargarNotasAlumno = async (alumno: any) => {
         setNotasAlumnoSel(alumno)
         setLoadingNotasAlumno(true)
+        setTimeout(() => notasDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
         try {
             const res = await getNotasDeAlumnoAction(alumno.id)
             setNotasDeAlumno((res as any[]) || [])
@@ -1201,13 +1203,13 @@ function LaLigaContent() {
                 {/* --- VISTA EVALUACIONES --- */}
                 {isStaff && adminTab === 'notas' && (
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in">
-                        {/* Alumnos */}
-                        <div className="lg:col-span-4 space-y-3">
+                        {/* Alumnos — oculto en móvil cuando hay alumno seleccionado */}
+                        <div className={`lg:col-span-4 space-y-3 ${notasAlumnoSel ? 'hidden lg:block' : ''}`}>
                             <h3 className="text-sm font-black uppercase tracking-widest text-white flex items-center gap-2 border-b border-white/10 pb-2">
                                 <Users size={16} className="text-[#D4E655]" /> Alumnos
                             </h3>
                             <input value={buscarAlumnoNotas} onChange={e => setBuscarAlumnoNotas(e.target.value)} placeholder="Buscar alumno..." className="w-full bg-[#111] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none focus:border-[#D4E655] transition-colors" />
-                            <div className="space-y-2 max-h-[65vh] overflow-y-auto custom-scrollbar pr-1">
+                            <div className="space-y-2 max-h-[45vh] lg:max-h-[65vh] overflow-y-auto custom-scrollbar pr-1">
                                 {allStudents
                                     .filter((a: any) => !buscarAlumnoNotas.trim() || (a.nombre_completo || '').toLowerCase().includes(buscarAlumnoNotas.trim().toLowerCase()))
                                     .map((a: any) => (
@@ -1220,7 +1222,7 @@ function LaLigaContent() {
                         </div>
 
                         {/* Notas del alumno seleccionado */}
-                        <div className="lg:col-span-8 bg-[#09090b] border border-white/5 rounded-3xl p-6 min-h-[400px]">
+                        <div ref={notasDetailRef} className={`lg:col-span-8 bg-[#09090b] border border-white/5 rounded-3xl p-6 min-h-[400px] ${!notasAlumnoSel ? 'hidden lg:block' : ''}`}>
                             {!notasAlumnoSel ? (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-600 uppercase font-black text-xs opacity-50"><FileText size={48} className="mb-4" /> Elegí un alumno para ver sus notas</div>
                             ) : loadingNotasAlumno ? (
@@ -1228,9 +1230,12 @@ function LaLigaContent() {
                             ) : (
                                 <>
                                     <div className="flex items-center justify-between mb-5">
-                                        <div>
-                                            <h3 className="text-lg font-black uppercase tracking-tighter text-white capitalize">{notasAlumnoSel.nombre_completo}</h3>
-                                            <span className="text-[9px] text-[#D4E655] font-bold uppercase tracking-widest">Nivel {notasAlumnoSel.nivel_liga}</span>
+                                        <div className="flex items-center gap-3">
+                                            <button onClick={() => setNotasAlumnoSel(null)} className="lg:hidden bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white w-8 h-8 rounded-lg flex items-center justify-center transition-all shrink-0"><ArrowLeft size={16} /></button>
+                                            <div>
+                                                <h3 className="text-lg font-black uppercase tracking-tighter text-white capitalize">{notasAlumnoSel.nombre_completo}</h3>
+                                                <span className="text-[9px] text-[#D4E655] font-bold uppercase tracking-widest">Nivel {notasAlumnoSel.nivel_liga}</span>
+                                            </div>
                                         </div>
                                     </div>
 
