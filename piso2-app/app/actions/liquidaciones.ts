@@ -184,12 +184,6 @@ export async function pagarClaseProfeAction(
     if (!session?.user) return { success: false, error: 'No autorizado' }
 
     try {
-        // GATE DE PAGO: no se liquida una clase de La Liga sin el contenido cargado.
-        const chk = await laLigaClaseLiquidable(getAdminClient(), claseId)
-        if (chk.esLaLiga && !chk.liquidable) {
-            return { success: false, error: 'No se puede liquidar: el docente todavía no cargó el contenido de esta clase. Cuando lo cargue, se habilita el pago.' }
-        }
-
         const { data: perfil } = await supabase
             .from('profiles')
             .select('rol')

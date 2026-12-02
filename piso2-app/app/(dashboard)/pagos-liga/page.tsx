@@ -44,8 +44,7 @@ export default function PagosLigaPage() {
     // Marca como pagadas una o varias clases de un profe con el medio elegido.
     // Reusa el flujo de Liquidaciones (descuenta de caja + deja la clase pagada).
     const pagar = async (clases: Detalle[], metodo: 'efectivo' | 'transferencia', nombreProfe: string, key: string) => {
-        // Solo se pagan las clases con contenido cargado (el resto queda retenido).
-        const pend = clases.filter(c => !c.pagado && c.conContenido)
+        const pend = clases.filter(c => !c.pagado)
         if (!pend.length) return
         if (!confirm(`¿Registrar el pago de ${pend.length} clase(s) a ${nombreProfe} por ${pesos(pend.reduce((a, c) => a + c.valor, 0))} en ${metodo}?`)) return
         setPagando(key)
@@ -180,14 +179,13 @@ export default function PagosLigaPage() {
                                                         <span className="font-bold">{pesos(d.valor)}</span>
                                                         {d.pagado
                                                             ? <span className="text-[9px] font-black uppercase bg-[#D4E655]/15 text-[#D4E655] rounded-full px-2 py-0.5">Pagada</span>
-                                                            : !d.conContenido
-                                                                ? <span title="El docente no cargó el contenido de esta clase. Hasta que lo cargue no se puede liquidar." className="text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/25 rounded-full px-2 py-0.5">Falta contenido</span>
-                                                                : (
-                                                                    <span className="flex items-center gap-1">
-                                                                        <button disabled={pagando === d.id} onClick={() => pagar([d], 'efectivo', p.nombre, d.id)} title="Pagar en efectivo" className="text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 rounded-full px-2 py-0.5 hover:bg-emerald-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Efec'}</button>
-                                                                        <button disabled={pagando === d.id} onClick={() => pagar([d], 'transferencia', p.nombre, d.id)} title="Pagar por transferencia" className="text-[9px] font-black uppercase bg-sky-500/15 text-sky-300 border border-sky-500/25 rounded-full px-2 py-0.5 hover:bg-sky-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Transf'}</button>
-                                                                    </span>
-                                                                )}
+                                                            : (
+                                                                <span className="flex items-center gap-1">
+                                                                    {!d.conContenido && <span title="El docente no cargó el contenido de esta clase" className="text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/25 rounded-full px-2 py-0.5">!</span>}
+                                                                    <button disabled={pagando === d.id} onClick={() => pagar([d], 'efectivo', p.nombre, d.id)} title="Pagar en efectivo" className="text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 rounded-full px-2 py-0.5 hover:bg-emerald-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Efec'}</button>
+                                                                    <button disabled={pagando === d.id} onClick={() => pagar([d], 'transferencia', p.nombre, d.id)} title="Pagar por transferencia" className="text-[9px] font-black uppercase bg-sky-500/15 text-sky-300 border border-sky-500/25 rounded-full px-2 py-0.5 hover:bg-sky-500 hover:text-white disabled:opacity-40">{pagando === d.id ? '…' : 'Transf'}</button>
+                                                                </span>
+                                                            )}
                                                     </span>
                                                 </div>
                                             ))}
@@ -199,7 +197,7 @@ export default function PagosLigaPage() {
                     </div>
 
                     <p className="text-[11px] text-gray-600 mt-6 leading-relaxed">
-                        El alias/CBU lo carga cada profe en su perfil. El estado (pagada/pendiente) y el medio salen de las liquidaciones de caja. <b className="text-rose-400/90">Una clase sin el contenido cargado por el docente queda retenida</b> y no se puede liquidar hasta que la cargue (desde su portal docente).
+                        El alias/CBU lo carga cada profe en su perfil. El estado (pagada/pendiente) y el medio salen de las liquidaciones de caja. Las clases marcadas con <b className="text-rose-400/90">!</b> no tienen el contenido cargado por el docente.
                     </p>
                 </>
             )}
