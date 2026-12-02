@@ -9,6 +9,9 @@
 
 import { createClient } from '@/utils/supabase/server-helper'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { buscarOCrearAlumno } from '@/lib/liga27-alumno'
+import { hashPassword } from '@/lib/talent-session'
+import { enviarMail } from '@/lib/mail'
 
 const getAdminClient = () => createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -37,6 +40,7 @@ export type Participante = {
     // Puntajes 0-10 (0 = sin puntuar).
     manejo_tacos: number; sabe_jazz_heels: number; sabe_tecnica: number; sabe_urbano: number
     resultado: string; presente: boolean; notas: string | null; origen: string; created_at: string
+    promovido_liga?: boolean; promovido_talent?: boolean
 }
 
 // A qué aplica el participante (Beca/Formación en La Liga, Casting latino, o las dos).
@@ -194,4 +198,134 @@ export async function inscribirPublicoAction(id: string, token: string, data: {
     })
     if (error) return { ok: false as const, error: error.message }
     return { ok: true as const, numero }
+}
+
+// ============================================================================
+// PROMOVER UN PARTICIPANTE AL MÓDULO QUE LE TOCA
+// Al seleccionar a alguien en la audición, el staff lo "engancha" al sistema:
+//   · La Liga  → le crea cuenta de alumno 2M + inscripción en el lanzamiento
+//                activo (le aparece su panel de La Liga al loguearse).
+//   · Talents  → le crea la cuenta de talento y le manda el mail para que
+//                complete su perfil y firme el acuerdo.
+// Cada participante se marca para no promoverlo dos veces.
+// ============================================================================
+
+const SITE = () => (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.piso2multiespacio.com').replace(/\/$/, '')
+const EMAIL_OK = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
+const partirNombre = (full: string) => {
+    const [n, ...rest] = (full || '').trim().split(/\s+/)
+    return { nombre: n || '', apellido: rest.join(' ') }
+}
+
+async function getParticipante(admin: any, id: string) {
+    const { data } = await admin.from('audicion_participantes')
+        .select('id, nombre, mail, telefono, instagram, fecha_nacimiento, altura, promovido_liga, promovido_talent')
+        .eq('id', id).maybeSingle()
+    return data
+}
+
+// La Liga: crea/vincula el alumno y lo inscribe en el lanzamiento activo.
+export async function promoverParticipanteLigaAction(participanteId: string): Promise<{ ok: boolean; error?: string; mensaje?: string; cuentaCreada?: boolean }> {
+    const perm = await requireStaff()
+    if (!perm.ok) return { ok: false, error: perm.error }
+    const admin = getAdminClient()
+    const p = await getParticipante(admin, participanteId)
+    if (!p) return { ok: false, error: 'Participante no encontrado.' }
+    if (!p.mail || !EMAIL_OK(p.mail)) return { ok: false, error: 'El participante no tiene un email válido. Editalo y cargá el mail antes de promoverlo.' }
+
+    const { nombre, apellido } = partirNombre(p.nombre)
+    const cuenta = await buscarOCrearAlumno(admin, { email: p.mail, nombre, apellido, telefono: p.telefono })
+    if (!cuenta.ok || !cuenta.profileId) return { ok: false, error: cuenta.error || 'No se pudo crear la cuenta del alumno.' }
+
+    const { data: lanz } = await admin.from('liga27_lanzamientos')
+        .select('id').eq('activo', true).order('orden', { ascending: true }).limit(1).maybeSingle()
+    if (!lanz?.id) return { ok: false, error: 'No hay un lanzamiento activo de La Liga. Activá uno antes de promover.' }
+
+    const { data: existente } = await admin.from('liga27_inscripciones')
+        .select('id').eq('profile_id', cuenta.profileId).eq('lanzamiento_id', lanz.id).maybeSingle()
+    if (existente?.id) {
+        await admin.from('liga27_inscripciones').update({ estado: 'aprobado' }).eq('id', existente.id)
+    } else {
+        const { error } = await admin.from('liga27_inscripciones').insert({
+            profile_id: cuenta.profileId, lanzamiento_id: lanz.id, estado: 'aprobado', plan: null,
+        })
+        if (error) return { ok: false, error: error.message }
+    }
+
+    await admin.from('audicion_participantes').update({ promovido_liga: true }).eq('id', participanteId)
+    return {
+        ok: true, cuentaCreada: cuenta.creado,
+        mensaje: cuenta.creado
+            ? `${p.nombre} quedó inscripto en La Liga. Se le creó la cuenta de alumno (${p.mail}); mandale la bienvenida desde el panel de La Liga para que defina su clave.`
+            : `${p.nombre} quedó inscripto en La Liga (ya tenía cuenta con ${p.mail}).`,
+    }
+}
+
+// Talents: crea la cuenta de talento (o reusa la que quedó sin clave) y le manda
+// el mail con sus datos de acceso + link para completar el perfil y firmar.
+export async function promoverParticipanteTalentAction(participanteId: string): Promise<{ ok: boolean; error?: string; mensaje?: string; password?: string; mailEnviado?: boolean }> {
+    const perm = await requireStaff()
+    if (!perm.ok) return { ok: false, error: perm.error }
+    const admin = getAdminClient()
+    const p = await getParticipante(admin, participanteId)
+    if (!p) return { ok: false, error: 'Participante no encontrado.' }
+    if (!p.mail || !EMAIL_OK(p.mail)) return { ok: false, error: 'El participante no tiene un email válido. Editalo y cargá el mail antes de promoverlo.' }
+    const email = p.mail.trim().toLowerCase()
+    const { nombre, apellido } = partirNombre(p.nombre)
+
+    // Alfabeto sin caracteres confusos para una clave fácil de dictar.
+    const alf = 'abcdefghijkmnpqrstuvwxyz23456789'
+    const password = Array.from({ length: 8 }, () => alf[Math.floor(Math.random() * alf.length)]).join('')
+
+    const { data: existente } = await admin.from('talent_perfiles').select('id, password_hash').eq('email', email).maybeSingle()
+    let passParaMail: string | null = password
+    if (existente?.id) {
+        if (existente.password_hash) {
+            // Ya tiene cuenta: no le pisamos la clave. Solo lo marcamos y avisamos.
+            await admin.from('audicion_participantes').update({ promovido_talent: true }).eq('id', participanteId)
+            return { ok: true, mensaje: `${p.nombre} ya tenía cuenta de Talent (${email}). No se cambió nada.` }
+        }
+        const { error } = await admin.from('talent_perfiles').update({
+            password_hash: hashPassword(password), updated_at: new Date().toISOString(),
+            ...(nombre ? { nombre } : {}), ...(apellido ? { apellido } : {}), ...(p.telefono ? { telefono: p.telefono } : {}),
+        }).eq('id', existente.id)
+        if (error) return { ok: false, error: error.message }
+    } else {
+        const { error } = await admin.from('talent_perfiles').insert({
+            email, password_hash: hashPassword(password),
+            nombre: nombre || p.nombre, apellido: apellido || null, telefono: p.telefono || null,
+        })
+        if (error) return { ok: false, error: error.message }
+    }
+
+    // Mail con los datos de acceso + qué hacer (best-effort: si Resend está apagado,
+    // devolvemos la clave para que el staff la pase a mano).
+    let mailEnviado = false
+    const login = `${SITE()}/talent/login`
+    const perfil = `${SITE()}/talent/mi-perfil`
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111">
+        <div style="background:#000;color:#fff;padding:18px 24px;font-weight:700;letter-spacing:.15em">PISO 2 · TALENT</div>
+        <div style="padding:24px;font-size:15px;line-height:1.6">
+            <p style="margin:0 0 12px">¡Hola ${(nombre || p.nombre).replace(/</g, '')}!</p>
+            <p style="margin:0 0 12px">Quedaste seleccionado/a en <b>Piso 2 On Tour</b> para formar parte de <b>Piso 2 Talent</b>. Te creamos tu cuenta para que completes tu perfil y firmes el acuerdo.</p>
+            <div style="background:#f4f4f5;border-radius:12px;padding:16px;margin:0 0 16px">
+                <p style="margin:0 0 6px"><b>Usuario:</b> ${email}</p>
+                <p style="margin:0"><b>Contraseña:</b> <span style="font-family:monospace;font-size:16px">${passParaMail}</span></p>
+            </div>
+            <a href="${perfil}" style="display:inline-block;background:#D4E655;color:#111;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:800">Completar mi perfil</a>
+            <p style="margin:16px 0 0;font-size:12px;color:#666">Ingresás desde ${login}. Por tu seguridad, cambiá la contraseña cuando entres. Si el botón no abre, copiá este link:<br>${perfil}</p>
+        </div>
+    </div>`
+    try {
+        const r = await enviarMail({ to: email, subject: 'Tu cuenta de Piso 2 Talent', html })
+        mailEnviado = !!r.ok
+    } catch { /* best-effort */ }
+
+    await admin.from('audicion_participantes').update({ promovido_talent: true }).eq('id', participanteId)
+    return {
+        ok: true, mailEnviado, password: passParaMail,
+        mensaje: mailEnviado
+            ? `${p.nombre} quedó como Talent. Le mandamos el mail a ${email} con sus datos de acceso.`
+            : `${p.nombre} quedó como Talent. El mail automático está apagado: pasale vos los datos — usuario ${email}, contraseña ${passParaMail}.`,
+    }
 }

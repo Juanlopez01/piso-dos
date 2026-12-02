@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { type MiLiga27, generarMiPagoLiga27Action, urlPagoMiLiga27Action } from '@/app/actions/liga2027'
-import { GraduationCap, CalendarCheck, BookOpen, Gift, AlertTriangle, Lock, Loader2 } from 'lucide-react'
+import { GraduationCap, CalendarCheck, BookOpen, Gift, AlertTriangle, Lock, Loader2, History } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
 import { cuotasHabilitadas, CUOTAS_DESDE_LABEL } from '@/lib/liga27'
 
@@ -146,6 +146,45 @@ function TabPrograma({ academico }: { academico: any }) {
     )
 }
 
+// Notas de ediciones anteriores (módulo viejo), de solo lectura, por cuatrimestre.
+function TabHistorial2026({ historial }: { historial: any }) {
+    const cuatris = historial?.cuatris || []
+    if (!cuatris.length) return <Proximamente texto="No tenés notas de años anteriores." />
+    return (
+        <div className="divide-y divide-white/5">
+            {cuatris.map((c: any, i: number) => (
+                <div key={i} className="p-4">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-white/40 mb-3">{c.label}</p>
+                    <div className="space-y-2">
+                        {c.items.map((it: any, j: number) => (
+                            <div key={j} className="bg-white/5 rounded-lg p-3">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <span className="text-sm font-semibold">{it.materia}{it.nivel ? ` · Nivel ${it.nivel}` : ''}</span>
+                                    <span className="flex items-center gap-2">
+                                        {typeof it.nota === 'number'
+                                            ? <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${notaCls(it.nota)}`}>{it.nota.toFixed(2)}</span>
+                                            : <span className="text-[11px] text-white/25">sin nota</span>}
+                                        {it.recuperatorio && <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">Recu</span>}
+                                    </span>
+                                </div>
+                                {it.criterios.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                        {it.criterios.map((cr: any, k: number) => (
+                                            <span key={k} className="text-[10px] text-white/50 bg-white/5 rounded-full px-2 py-0.5">{cr.nombre}: <b className="text-white/70">{cr.nota}</b></span>
+                                        ))}
+                                    </div>
+                                )}
+                                {it.observaciones && <p className="text-xs text-white/55 mt-2">{it.observaciones}</p>}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            ))}
+            <p className="text-[11px] text-white/30 p-4">Son tus notas de ediciones anteriores de La Liga. Tu seguimiento 2027 está en las otras pestañas.</p>
+        </div>
+    )
+}
+
 function TabBeneficios({ letra, beneficios }: { letra: string; beneficios?: { letra: string; items: string[]; nota: string | null }[] }) {
     const byLetra: Record<string, { items: string[]; nota: string | null }> = {}
     for (const b of (beneficios || [])) byLetra[b.letra] = { items: b.items, nota: b.nota }
@@ -175,7 +214,12 @@ function TabBeneficios({ letra, beneficios }: { letra: string; beneficios?: { le
 }
 
 export default function MiLigaPerfil({ data, academico }: { data: MiLiga27; academico?: any }) {
-    const [tab, setTab] = useState('evaluaciones')
+    // Mientras el 2027 no tenga nada cargado y el alumno tenga notas 2026, el perfil
+    // arranca mostrando el ciclo 2026 (su ciclo vigente). Cuando se cargue el 2027
+    // (disciplinas/evaluaciones), vuelve a arrancar en Evaluaciones automáticamente.
+    const hay2026 = !!academico?.historial2026?.cuatris?.length
+    const hay2027 = !!academico?.evaluaciones?.length
+    const [tab, setTab] = useState(hay2026 && !hay2027 ? 'historial2026' : 'evaluaciones')
     const [pagando, setPagando] = useState<string | null>(null)
     const { perfil, inscripcion, pagos, bloqueado } = data
     const letra = inscripcion?.letra_actual || inscripcion?.promedio_letra || '—'
@@ -276,9 +320,9 @@ export default function MiLigaPerfil({ data, academico }: { data: MiLiga27; acad
                         )}
                 </div>
 
-                {/* Tabs */}
+                {/* Tabs (la de 2026 aparece solo si el alumno tiene notas viejas) */}
                 <div className="mt-8 flex gap-1 border-b border-white/10 overflow-x-auto">
-                    {TABS.map(t => {
+                    {[...TABS, ...(academico?.historial2026?.cuatris?.length ? [{ key: 'historial2026', label: 'Ciclo 2026', icon: History }] : [])].map(t => {
                         const Icon = t.icon
                         const active = tab === t.key
                         return (
@@ -295,6 +339,7 @@ export default function MiLigaPerfil({ data, academico }: { data: MiLiga27; acad
                     {tab === 'asistencias' && <TabAsistencias academico={academico} />}
                     {tab === 'programa' && <TabPrograma academico={academico} />}
                     {tab === 'beneficios' && <TabBeneficios letra={letra} beneficios={academico?.beneficios} />}
+                    {tab === 'historial2026' && <TabHistorial2026 historial={academico?.historial2026} />}
                 </div>
             </div>
         </div>

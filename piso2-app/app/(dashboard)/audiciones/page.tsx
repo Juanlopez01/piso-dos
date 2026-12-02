@@ -6,8 +6,13 @@ import { toast, Toaster } from 'sonner'
 import {
     getAudicionesAction, crearAudicionAction, getAudicionAction, agregarParticipanteAction,
     editarParticipanteAction, eliminarParticipanteAction, toggleAudicionEstadoAction, eliminarAudicionAction,
+    promoverParticipanteLigaAction, promoverParticipanteTalentAction,
     type Participante,
 } from '@/app/actions/audiciones'
+
+// Resultados que enganchan a cada módulo.
+const RES_LIGA = ['la_liga', 'beca_liga', 'media_beca_liga']
+const RES_TALENT = ['talents']
 
 // Destino del participante: pendiente, o seleccionado para La Liga (con/ sin beca)
 // o para Talents (Latin), o descartado.
@@ -164,6 +169,7 @@ function Detalle({ audicionId, onBack }: { audicionId: string; onBack: () => voi
     const [guardando, setGuardando] = useState(false)
     const [editId, setEditId] = useState<string | null>(null)
     const [editVals, setEditVals] = useState<any>({})
+    const [promoviendo, setPromoviendo] = useState<string | null>(null) // `${id}:${tipo}`
 
     const cargar = async () => {
         setLoading(true)
@@ -184,6 +190,17 @@ function Detalle({ audicionId, onBack }: { audicionId: string; onBack: () => voi
         setParts(ps => ps.map(p => p.id === id ? { ...p, resultado } : p))
         const r = await editarParticipanteAction(id, { resultado })
         if (!r.ok) { toast.error((r as any).error || 'Error'); cargar() }
+    }
+    const promover = async (p: Participante, tipo: 'liga' | 'talent') => {
+        const quien = tipo === 'liga' ? 'La Liga' : 'Talent'
+        if (!confirm(`¿Enganchar a ${p.nombre} a ${quien}?${tipo === 'talent' ? ' Se le crea la cuenta y se le manda el mail con el acceso.' : ' Se le crea la cuenta de alumno y la inscripción.'}`)) return
+        setPromoviendo(`${p.id}:${tipo}`)
+        const r = tipo === 'liga' ? await promoverParticipanteLigaAction(p.id) : await promoverParticipanteTalentAction(p.id)
+        setPromoviendo(null)
+        if (r.ok) {
+            toast.success((r as any).mensaje || `Listo: ${p.nombre} quedó en ${quien}.`, { duration: 8000 })
+            setParts(ps => ps.map(x => x.id === p.id ? { ...x, [tipo === 'liga' ? 'promovido_liga' : 'promovido_talent']: true } : x))
+        } else toast.error((r as any).error || 'Error')
     }
     const togglePresente = async (p: Participante) => {
         setParts(ps => ps.map(x => x.id === p.id ? { ...x, presente: !x.presente } : x))
@@ -383,6 +400,7 @@ function Detalle({ audicionId, onBack }: { audicionId: string; onBack: () => voi
                                     </div>
                                 </div>
                             ) : (
+                                <>
                                 <div className="flex items-start gap-3">
                                     <div className="w-9 h-9 rounded-lg bg-[#111] border border-white/10 flex items-center justify-center font-black text-sm shrink-0">{p.numero ?? '–'}</div>
                                     <div className="flex-1 min-w-0">
@@ -415,6 +433,32 @@ function Detalle({ audicionId, onBack }: { audicionId: string; onBack: () => voi
                                         <button onClick={() => borrar(p.id)} className="p-1.5 text-gray-600 hover:text-red-400 rounded-lg"><Trash2 size={14} /></button>
                                     </div>
                                 </div>
+                                {(() => {
+                                    const marcas = parseResultados(p.resultado)
+                                    const enLiga = marcas.some(m => RES_LIGA.includes(m))
+                                    const enTalent = marcas.some(m => RES_TALENT.includes(m))
+                                    if (!enLiga && !enTalent) return null
+                                    return (
+                                        <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2.5 border-t border-white/10">
+                                            <span className="text-[9px] uppercase tracking-widest text-gray-600 font-bold">Enganchar a:</span>
+                                            {enLiga && (p.promovido_liga ? (
+                                                <span className="text-[10px] font-bold uppercase tracking-wide bg-[#D4E655]/15 text-[#D4E655] rounded-lg px-2.5 py-1 flex items-center gap-1"><Check size={12} /> En La Liga</span>
+                                            ) : (
+                                                <button onClick={() => promover(p, 'liga')} disabled={promoviendo === `${p.id}:liga`} className="text-[10px] font-bold uppercase tracking-wide bg-[#111] text-[#D4E655] border border-[#D4E655]/40 rounded-lg px-2.5 py-1 flex items-center gap-1 hover:bg-[#D4E655]/10 disabled:opacity-50">
+                                                    {promoviendo === `${p.id}:liga` ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} La Liga
+                                                </button>
+                                            ))}
+                                            {enTalent && (p.promovido_talent ? (
+                                                <span className="text-[10px] font-bold uppercase tracking-wide bg-purple-500/15 text-purple-300 rounded-lg px-2.5 py-1 flex items-center gap-1"><Check size={12} /> En Talent</span>
+                                            ) : (
+                                                <button onClick={() => promover(p, 'talent')} disabled={promoviendo === `${p.id}:talent`} className="text-[10px] font-bold uppercase tracking-wide bg-[#111] text-purple-300 border border-purple-500/40 rounded-lg px-2.5 py-1 flex items-center gap-1 hover:bg-purple-500/10 disabled:opacity-50">
+                                                    {promoviendo === `${p.id}:talent` ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Talent + mail
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )
+                                })()}
+                                </>
                             )}
                         </div>
                     ))}

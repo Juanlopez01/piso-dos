@@ -18,6 +18,7 @@ import { revalidatePath } from 'next/cache'
 import crypto from 'crypto'
 import { aplicarEfectoPagoLiga27 } from '@/app/actions/_liga27-pago'
 import { cuotasHabilitadas, CUOTAS_DESDE_LABEL, CUOTAS_DESDE, esCuotaValida, mesesCuota } from '@/lib/liga27'
+import { buscarOCrearAlumno } from '@/lib/liga27-alumno'
 
 const getAdminClient = () => createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -168,41 +169,7 @@ export async function urlPagoMiLiga27Action(pagoId: string): Promise<{ ok: boole
     return { ok: true, url: `${SITE()}/liga2027/pagar/${pago.id}?t=${pago.token}` }
 }
 
-// Busca un alumno de 2M por email; si no existe, lo crea (rol 'alumno'). Devuelve
-// su profiles.id. El profiles se crea solo por trigger desde user_metadata.
-async function buscarOCrearAlumno(admin: ReturnType<typeof getAdminClient>, datos: {
-    email: string; nombre?: string; apellido?: string; telefono?: string
-}): Promise<{ ok: boolean; profileId?: string; creado?: boolean; error?: string }> {
-    const email = (datos.email || '').trim().toLowerCase()
-    if (!emailOk(email)) return { ok: false, error: 'La postulación no tiene un email válido.' }
-
-    const { data: existente } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()
-    if (existente?.id) return { ok: true, profileId: existente.id, creado: false }
-
-    // Cuenta nueva: contraseña aleatoria; el alumno la define con el link de
-    // recuperación que va en la bienvenida.
-    const nombre = (datos.nombre || '').trim()
-    const apellido = (datos.apellido || '').trim()
-    const { data, error } = await admin.auth.admin.createUser({
-        email,
-        password: crypto.randomBytes(12).toString('hex'),
-        email_confirm: true,
-        user_metadata: {
-            nombre, apellido,
-            nombre_completo: `${nombre} ${apellido}`.trim() || nombre,
-            telefono: datos.telefono?.trim() || null,
-            rol: 'alumno',
-        },
-    })
-    if (error) {
-        if (error.message.includes('already registered')) {
-            const { data: ex2 } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()
-            if (ex2?.id) return { ok: true, profileId: ex2.id, creado: false }
-        }
-        return { ok: false, error: error.message }
-    }
-    return { ok: true, profileId: data.user.id, creado: true }
-}
+// buscarOCrearAlumno vive en @/lib/liga27-alumno (lo comparte audiciones.ts).
 
 // ════════════════════════════════════════════════════════════════════════════
 // LANDING / LANZAMIENTOS (público + admin)
@@ -608,7 +575,7 @@ export async function guardarPreciosLiga27Action(precios: { liga27_matricula?: n
 export async function registrarPagoLiga27Action(payload: {
     inscripcionId: string; concepto: 'matricula' | 'cuota' | 'examen_libre'
     mes?: number; anio?: number; monto: number; metodo: string
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; aviso?: string }> {
     const g = await gateStaff(); if (!g.ok) return { ok: false, error: g.error }
     const admin = getAdminClient()
     // Cuota: recepción la puede cargar por adelantado (no se bloquea por fecha),
@@ -632,8 +599,34 @@ export async function registrarPagoLiga27Action(payload: {
     })
     if (error) return { ok: false, error: error.message }
     await aplicarEfectoPagoLiga27(admin, payload.inscripcionId, payload.concepto)
+
+    // Si fue en EFECTIVO, lo asentamos en la caja de quien lo cobró (para que cuadre
+    // el arqueo). Transferencia / MP no van al cajón: quedan solo en Pagos La Liga.
+    let aviso: string | undefined
+    if ((payload.metodo || 'efectivo') === 'efectivo') {
+        const { data: turno } = await admin.from('caja_turnos')
+            .select('id').eq('usuario_id', g.userId).eq('estado', 'abierta')
+            .order('fecha_apertura', { ascending: false }).limit(1).maybeSingle()
+        if (turno) {
+            const { data: insc } = await admin.from('liga27_inscripciones').select('profile_id').eq('id', payload.inscripcionId).maybeSingle()
+            let nombre = ''
+            if (insc?.profile_id) {
+                const { data: p } = await admin.from('profiles').select('nombre_completo, nombre').eq('id', insc.profile_id).maybeSingle()
+                nombre = (p?.nombre_completo || p?.nombre || '').trim()
+            }
+            const label = payload.concepto === 'matricula' ? 'Matrícula' : payload.concepto === 'cuota' ? `Cuota ${payload.mes}/${payload.anio}` : 'Examen libre'
+            await admin.from('caja_movimientos').insert({
+                turno_id: turno.id, tipo: 'ingreso',
+                concepto: `La Liga 2027 · ${label}${nombre ? ' | ' + nombre : ''}`,
+                monto: Number(payload.monto) || 0, metodo_pago: 'efectivo', origen_referencia: 'liga27_pago',
+            })
+        } else {
+            aviso = 'El pago se registró, pero no tenés una caja abierta: el efectivo no entró a caja. Abrí tu caja o cargalo a mano.'
+        }
+    }
+
     revalidatePath('/la-liga')
-    return { ok: true }
+    return { ok: true, aviso }
 }
 
 // Padrón de pagos del alumno: matrícula + las 10 cuotas (marzo a diciembre) con
