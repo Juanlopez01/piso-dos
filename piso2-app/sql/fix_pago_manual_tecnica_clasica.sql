@@ -1,34 +1,32 @@
 -- ==========================================================================
 -- FIX: pago manual de TECNICA CLASICA a Sol Pereyra
--- El pago fue registrado manualmente (pagado_profe = true) pero sin el
--- egreso correspondiente en caja_movimientos. Este script resetea la clase
--- para que se pueda re-registrar correctamente desde la app.
+-- El pago fue anotado manualmente en caja (caja_movimientos) pero la clase
+-- quedó sin marcar como pagada (pagado_profe = false) porque la app lo
+-- bloqueaba. Este script marca la clase como pagada.
 -- ==========================================================================
 
--- PASO 1: Encontrar la clase. Corré esto primero para verificar cuál es.
+-- PASO 1: Encontrar la clase sin pagar.
 SELECT c.id, c.nombre, c.inicio, c.pagado_profe, c.valor_acuerdo,
        p.nombre_completo AS profesor
 FROM clases c
 JOIN profiles p ON p.id = c.profesor_id
 WHERE c.nombre ILIKE '%tecnica clasica%'
   AND p.nombre_completo ILIKE '%sol%pereyra%'
-  AND c.pagado_profe = true
+  AND c.pagado_profe = false
 ORDER BY c.inicio DESC;
 
--- PASO 2: Verificar si existe un egreso en caja para ese pago.
--- Si no devuelve nada, confirma que el pago fue solo manual en la clase.
-SELECT *
+-- PASO 2: Verificar que el egreso ya existe en caja.
+SELECT id, concepto, monto, metodo_pago, tipo, created_at
 FROM caja_movimientos
-WHERE concepto ILIKE '%sol%pereyra%'
-  AND concepto ILIKE '%tecnica clasica%'
+WHERE (concepto ILIKE '%sol%pereyra%' OR concepto ILIKE '%tecnica clasica%')
   AND tipo = 'egreso'
-ORDER BY created_at DESC;
+ORDER BY created_at DESC
+LIMIT 10;
 
--- PASO 3: Si el PASO 2 no devolvió nada (no hay egreso en caja),
--- resetear pagado_profe para que se re-registre desde la app.
--- ⚠️ DESCOMENTAR SOLO DESPUÉS DE VERIFICAR LOS PASOS 1 Y 2.
+-- PASO 3: Marcar la clase como pagada.
+-- ⚠️ Reemplazá '<ID_DE_LA_CLASE>' con el id del PASO 1 y descomentá.
 --
 -- UPDATE clases
--- SET pagado_profe = false
--- WHERE id = '<ID_DE_LA_CLASE_DEL_PASO_1>'
---   AND pagado_profe = true;
+-- SET pagado_profe = true
+-- WHERE id = '<ID_DE_LA_CLASE>'
+--   AND pagado_profe = false;
