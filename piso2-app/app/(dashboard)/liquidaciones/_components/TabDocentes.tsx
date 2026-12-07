@@ -1,5 +1,6 @@
 'use client'
-import { Users, ChevronDown, ChevronUp, Calendar, CheckCircle2 } from 'lucide-react'
+import { useState } from 'react'
+import { Users, ChevronDown, ChevronUp, Calendar, CheckCircle2, Copy, Check } from 'lucide-react'
 import type { ProfeLiquidacion, ClaseLiquidacion, ModalPagoState, ModalAlumnosState, ModalPagoMasivoState } from './_types'
 
 type Props = {
@@ -12,6 +13,10 @@ type Props = {
 }
 
 export default function TabDocentes({ filtradosProfes, expandedProf, setExpandedProf, setModalPago, setModalPagoMasivo, setModalAlumnos }: Props) {
+    const [copiado, setCopiado] = useState<string | null>(null)
+    const copiarAlias = async (alias: string, id: string) => {
+        try { await navigator.clipboard.writeText(alias); setCopiado(id); setTimeout(() => setCopiado(null), 1500) } catch { /* sin portapapeles */ }
+    }
     if (filtradosProfes.length === 0) {
         return (
             <div className="text-center py-20 bg-[#111]/50 rounded-3xl border border-dashed border-white/10">
@@ -58,6 +63,18 @@ export default function TabDocentes({ filtradosProfes, expandedProf, setExpanded
 
                         <div className={`transition-all duration-300 overflow-hidden ${isOpen ? 'max-h-[5000px] opacity-100' : 'max-h-0 opacity-0'}`}>
                             <div className="p-4 md:p-6 border-t border-white/5 bg-[#09090b]">
+                                {/* Alias / CBU del profe, a mano para transferirle sin salir de acá */}
+                                <div className="mb-6 flex items-center gap-2 bg-[#111] border border-white/10 rounded-xl px-3 py-2.5">
+                                    <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest shrink-0">Alias / CBU</span>
+                                    {profe.alias_cbu ? (
+                                        <>
+                                            <span className="font-mono text-sm text-[#D4E655] break-all flex-1">{profe.alias_cbu}</span>
+                                            <button onClick={() => copiarAlias(profe.alias_cbu!, profe.id)} className="shrink-0 p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300" title="Copiar alias">
+                                                {copiado === profe.id ? <Check size={14} className="text-[#D4E655]" /> : <Copy size={14} />}
+                                            </button>
+                                        </>
+                                    ) : <span className="text-sm text-gray-500 italic flex-1">El profe todavía no cargó su alias en su perfil.</span>}
+                                </div>
                                 {Object.entries(clasesAgrupadas).map(([nombreGrupo, clasesList], index) => {
                                     const clasesPendientes = clasesList.filter(c => !c.pagado_profe)
                                     const subtotalPendiente = clasesPendientes.reduce((acc, c) => acc + c.pago_profe, 0)

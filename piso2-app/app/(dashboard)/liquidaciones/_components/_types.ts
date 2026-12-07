@@ -23,6 +23,7 @@ export type ClaseLiquidacion = {
 export type ProfeLiquidacion = {
     id: string
     nombre: string
+    alias_cbu?: string | null
     clases: ClaseLiquidacion[]
     total_pago: number
     total_recaudado: number
