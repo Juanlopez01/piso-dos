@@ -26,8 +26,8 @@ export default function FichaTecnicaPage() {
     const eventoId = params.id as string
     const searchParams = useSearchParams()
     const obraId = searchParams.get('obra')
-    const { userRole } = useCash()
-    const soloLectura = userRole === 'curador'
+    const { userRole, hasEventosGestion } = useCash()
+    const soloLectura = userRole === 'curador' && !hasEventosGestion
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [nombre, setNombre] = useState('')

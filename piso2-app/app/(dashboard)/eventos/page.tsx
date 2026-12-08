@@ -65,8 +65,9 @@ const ESTADOS: Record<string, { label: string; cls: string }> = {
 const MEDIOS = ['efectivo', 'transferencia', 'mercadopago']
 
 export default function EventosPage() {
-    const { userRole, hasAdminFinanzas } = useCash()
-    const soloLectura = userRole === 'curador' || userRole === 'tecnica'
+    const { userRole, hasAdminFinanzas, hasEventosGestion } = useCash()
+    // El flag eventos_gestion da escritura total aunque el rol sea otro (ej. una alumna).
+    const soloLectura = (userRole === 'curador' || userRole === 'tecnica') && !hasEventosGestion
     const verDinero = !!hasAdminFinanzas
     // La cantidad vendida la ven Chifle/Wally/recep/admin, NO las técnicas (solo ficha).
     const verVentas = userRole !== 'tecnica'

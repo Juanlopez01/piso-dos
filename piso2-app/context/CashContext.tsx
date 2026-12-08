@@ -18,6 +18,7 @@ type CashContextType = {
     hasCompaniaAccess: boolean
     hasAdminFinanzas: boolean
     hasAccesoCuraduria: boolean
+    hasEventosGestion: boolean
     hasLiga27: boolean
     permisosCoordinador: string[]
     checkStatus: () => Promise<void>
@@ -27,7 +28,7 @@ type CashContextType = {
 const CashContext = createContext<CashContextType>({
     userId: null, isBoxOpen: false, currentTurnoId: null, currentSedeId: null,
     userRole: null, userName: null, nivelLiga: null,
-    hasLigaAccess: false, hasCompaniaAccess: false, hasAdminFinanzas: false, hasAccesoCuraduria: false,
+    hasLigaAccess: false, hasCompaniaAccess: false, hasAdminFinanzas: false, hasAccesoCuraduria: false, hasEventosGestion: false,
     hasLiga27: false, permisosCoordinador: [], checkStatus: async () => { }, isLoading: true
 })
 
@@ -47,6 +48,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
     const [hasCompaniaAccess, setHasCompaniaAccess] = useState(false)
     const [hasAdminFinanzas, setHasAdminFinanzas] = useState(false)
     const [hasAccesoCuraduria, setHasAccesoCuraduria] = useState(false)
+    const [hasEventosGestion, setHasEventosGestion] = useState(false)
     const [hasLiga27, setHasLiga27] = useState(false)
     const [permisosCoordinador, setPermisosCoordinador] = useState<string[]>([])
     const [isLoading, setIsLoading] = useState(true)
@@ -64,7 +66,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
             const realizarConsulta = async () => {
                 const { data: profile } = await supabase
                     .from('profiles')
-                    .select('rol, nombre_completo, nivel_liga, permisos_grupos, admin_finanzas, acceso_curaduria')
+                    .select('rol, nombre_completo, nivel_liga, permisos_grupos, admin_finanzas, acceso_curaduria, eventos_gestion')
                     .eq('id', uid)
                     .single()
 
@@ -114,6 +116,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
                 setHasCompaniaAccess(compAccess)
                 setHasAdminFinanzas(!!profile?.admin_finanzas)
                 setHasAccesoCuraduria(!!profile?.acceso_curaduria)
+                setHasEventosGestion(!!profile?.eventos_gestion)
                 setHasLiga27(liga27Access)
                 setPermisosCoordinador(misPermisos)
 
@@ -171,6 +174,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
                 setHasCompaniaAccess(false)
                 setHasAdminFinanzas(false)
                 setHasAccesoCuraduria(false)
+                setHasEventosGestion(false)
                 setPermisosCoordinador([])
                 lastCheckedUser.current = null
                 window.location.href = '/login'
@@ -193,9 +197,9 @@ export function CashProvider({ children }: { children: ReactNode }) {
     const contextValue = useMemo(() => ({
         userId, isBoxOpen, currentTurnoId, currentSedeId,
         userRole, userName, nivelLiga,
-        hasLigaAccess, hasCompaniaAccess, hasAdminFinanzas, hasAccesoCuraduria, hasLiga27, permisosCoordinador,
+        hasLigaAccess, hasCompaniaAccess, hasAdminFinanzas, hasAccesoCuraduria, hasEventosGestion, hasLiga27, permisosCoordinador,
         checkStatus, isLoading
-    }), [userId, isBoxOpen, currentTurnoId, currentSedeId, userRole, userName, nivelLiga, hasLigaAccess, hasCompaniaAccess, hasAdminFinanzas, hasAccesoCuraduria, hasLiga27, permisosCoordinador, checkStatus, isLoading])
+    }), [userId, isBoxOpen, currentTurnoId, currentSedeId, userRole, userName, nivelLiga, hasLigaAccess, hasCompaniaAccess, hasAdminFinanzas, hasAccesoCuraduria, hasEventosGestion, hasLiga27, permisosCoordinador, checkStatus, isLoading])
 
     return <CashContext.Provider value={contextValue}>{children}</CashContext.Provider>
 }

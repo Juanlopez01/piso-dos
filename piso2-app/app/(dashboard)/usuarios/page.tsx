@@ -9,7 +9,7 @@ import {
     Search, Filter, User, Shield, Briefcase, GraduationCap,
     MessageSquare, Save, Loader2, Tag, X, Phone, UserPlus, Lock, ShieldAlert, CreditCard, Calendar,
     Wallet, Trophy, Star, Snowflake, UsersRound, Percent, Camera, IdCard, Mail, Activity, TrendingUp,
-    Eye, History, ShoppingCart, Smartphone, ChevronDown, ChevronUp, Package, KeyRound, Settings2, Library, Repeat, Trash2, DollarSign, Theater, Landmark
+    Eye, History, ShoppingCart, Smartphone, ChevronDown, ChevronUp, Package, KeyRound, Settings2, Library, Repeat, Trash2, DollarSign, Theater, Landmark, Ticket
 } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
 import { format } from 'date-fns'
@@ -29,7 +29,8 @@ import {
     eliminarUsuarioCompletoAction,
     resetearAccesoAction,
     generarLinkRecuperacionAction,
-    toggleCuraduriaAction
+    toggleCuraduriaAction,
+    toggleEventosGestionAction
 } from '@/app/actions/usuarios'
 import { toggleFinanzasAction } from '@/app/actions/libro-admin'
 
@@ -212,6 +213,17 @@ function UsuariosContent() {
         if (response.success) { toast.success(nuevo ? 'Acceso a Curaduría dado' : 'Acceso a Curaduría quitado'); mutate() }
         else toast.error(response.error || 'No se pudo')
         setCuraduriaId(null)
+    }
+
+    const [eventosGestionId, setEventosGestionId] = useState<string | null>(null)
+    const toggleEventosGestion = async (u: any) => {
+        if (userRole !== 'admin') return toast.error('Solo un admin puede dar este acceso')
+        const nuevo = !u.eventos_gestion
+        setEventosGestionId(u.id)
+        const response = await toggleEventosGestionAction(u.id, nuevo)
+        if (response.success) { toast.success(nuevo ? 'Gestión de Eventos dada' : 'Gestión de Eventos quitada'); mutate() }
+        else toast.error(response.error || 'No se pudo')
+        setEventosGestionId(null)
     }
 
     const cambiarNivelLiga = async (usuarioId: string, nuevoNivel: number | null) => {
@@ -946,6 +958,15 @@ function UsuariosContent() {
                                                 className={`flex-1 py-2.5 flex items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${u.acceso_curaduria ? 'border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500 hover:text-white' : 'border-white/10 bg-[#111] text-gray-500 hover:border-purple-500/40 hover:text-purple-300'}`}
                                             >
                                                 {curaduriaId === u.id ? <Loader2 size={14} className="animate-spin" /> : <Theater size={14} />}
+                                            </button>
+
+                                            <button
+                                                onClick={() => toggleEventosGestion(u)}
+                                                disabled={eventosGestionId === u.id}
+                                                title={u.eventos_gestion ? 'Quitar gestión de Eventos' : 'Dar gestión total de Eventos (sin los números)'}
+                                                className={`flex-1 py-2.5 flex items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${u.eventos_gestion ? 'border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500 hover:text-white' : 'border-white/10 bg-[#111] text-gray-500 hover:border-sky-500/40 hover:text-sky-300'}`}
+                                            >
+                                                {eventosGestionId === u.id ? <Loader2 size={14} className="animate-spin" /> : <Ticket size={14} />}
                                             </button>
 
                                             <button
