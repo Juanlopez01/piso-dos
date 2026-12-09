@@ -43,7 +43,6 @@ export const fetcherLiga = async (uid: string, paramMes: number, paramAnio: numb
     inicioDelDia.setHours(0, 0, 0, 0);
     const hoyIso = inicioDelDia.toISOString();
 
-    const cuatrimestreActual = '2026-1'
     const mesActual = paramMes
     const anioActual = paramAnio
 
@@ -263,6 +262,36 @@ export const fetcherLiga = async (uid: string, paramMes: number, paramAnio: numb
         return { ...disciplina, evaluacion: evaluacion || null }
     }).sort((a: any, b: any) => a.nombre.localeCompare(b.nombre))
 
+    // Boletín del STAFF: la nota es por materia+CUATRIMESTRE, no por el mes puntual.
+    // Si acá usáramos solo las materias del mes (como arriba), una materia que no se
+    // dicta en el mes elegido no aparecería y su nota quedaría "escondida". Por eso
+    // juntamos las materias de TODO el cuatrimestre que se está viendo (según el mes
+    // de arriba), agrupadas por nombre+nivel, para que se vean/editen todas las notas.
+    let materiasCuatri: any[] = []
+    if (isStaff) {
+        const esCuatri2 = numCuatri(cuatriDe(mesActual, anioActual)) === 2
+        const cuatriDesde = new Date(anioActual, esCuatri2 ? 7 : 0, 1).toISOString()
+        const cuatriHasta = new Date(anioActual, esCuatri2 ? 12 : 7, 0, 23, 59, 59, 999).toISOString()
+        let qCuatri = supabase.from('clases')
+            .select('id, nombre, inicio, liga_nivel, profesor:profiles!clases_profesor_id_fkey(nombre_completo)')
+            .eq('es_la_liga', true)
+            .gte('inicio', cuatriDesde)
+            .lte('inicio', cuatriHasta)
+            .neq('estado', 'cancelada')
+            .order('inicio', { ascending: false })
+        if (profile.rol === 'profesor') qCuatri = qCuatri.eq('profesor_id', uid)
+        const { data: clasesCuatri } = await qCuatri
+        const mapCuatri: Record<string, any> = {}
+        for (const c of (clasesCuatri || [])) {
+            const k = normKey(c.nombre, c.liga_nivel)
+            if (!mapCuatri[k]) {
+                const prof = Array.isArray(c.profesor) ? c.profesor[0]?.nombre_completo : c.profesor?.nombre_completo
+                mapCuatri[k] = { id: c.id, key: k, nombre: (c.nombre || '').trim(), liga_nivel: c.liga_nivel, profesor: prof || 'Staff' }
+            }
+        }
+        materiasCuatri = Object.values(mapCuatri).sort((a: any, b: any) => a.nombre.localeCompare(b.nombre))
+    }
+
     let allStudents: any[] = []
     if (isStaff) {
         const { data: perfiles } = await supabase
@@ -304,7 +333,7 @@ export const fetcherLiga = async (uid: string, paramMes: number, paramAnio: numb
 
     return {
         profile, isStaff, canManage, legajoCompleto, avisos: avisos || [],
-        materias, misNotas, deudaCuota, miSaldoPendiente, miSaldoPendienteEfectivo,
+        materias, materiasCuatri, misNotas, deudaCuota, miSaldoPendiente, miSaldoPendienteEfectivo,
         allStudents, preciosLiga, criterios: criteriosData || [],
         clasesDelMes, cuotaMesOverride,
         miAsistencia: statsAsistencia[uid] || { presentes: 0, ausentes: 0, justificadas: 0, saf: 0, medias_faltas: 0, total: 0, desglose: {} }
