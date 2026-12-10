@@ -39,9 +39,19 @@ export async function cancelarClaseAction({ claseId, serieId }: { claseId?: stri
     const admin = getAdminClient()
 
     // IDs de las clases a cancelar (una sola o toda la serie)
+    // OJO: "toda la serie" = ESTA clase y las SIGUIENTES de la serie, NUNCA las de
+    // meses ya dictados. Una serie puede abarcar varios meses (ej. oct-nov-dic con
+    // un mismo serie_id); si canceláramos todo el serie_id a ciegas, borrar la grilla
+    // de un mes se llevaría puestos los meses anteriores (y su asistencia/liquidación).
     let claseIds: string[] = []
     if (serieId) {
-        const { data } = await admin.from('clases').select('id').eq('serie_id', serieId)
+        let q = admin.from('clases').select('id, inicio').eq('serie_id', serieId)
+        // Tomamos como referencia la clase desde la que se dispara el borrado.
+        if (claseId) {
+            const { data: ref } = await admin.from('clases').select('inicio').eq('id', claseId).maybeSingle()
+            if (ref?.inicio) q = q.gte('inicio', ref.inicio)
+        }
+        const { data } = await q
         claseIds = (data || []).map((c: any) => c.id)
     } else if (claseId) {
         claseIds = [claseId]

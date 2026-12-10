@@ -530,7 +530,7 @@ export default function CalendarioPage() {
         try {
             const res = option === 'single'
                 ? await cancelarClaseAction({ claseId: deleteTarget.id })
-                : await cancelarClaseAction({ serieId: deleteTarget.serieId as string })
+                : await cancelarClaseAction({ claseId: deleteTarget.id, serieId: deleteTarget.serieId as string })
 
             if (!res.success) throw new Error(res.error)
 
@@ -757,14 +757,14 @@ export default function CalendarioPage() {
                                                             <div className="bg-[#09090b] border border-red-500/30 rounded-3xl p-6 max-w-sm w-full shadow-2xl flex flex-col items-center" onClick={e => e.stopPropagation()}>
                                                                 <AlertCircle className="text-red-500 mb-3" size={40} />
                                                                 <h4 className="text-white font-black uppercase text-lg mb-1">¿Cancelar Clase?</h4>
-                                                                <p className="text-gray-400 text-xs mb-6 leading-relaxed">Esta acción cancelará la clase de la agenda y no se puede revertir.</p>
+                                                                <p className="text-gray-400 text-xs mb-6 leading-relaxed">Se cancela la clase de la agenda. La asistencia ya marcada se conserva. "Toda la serie" cancela ESTA clase y las SIGUIENTES de la serie — las de meses anteriores no se tocan.</p>
                                                                 <div className="flex flex-col gap-3 w-full">
                                                                     <div className="flex gap-3 w-full">
                                                                         <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteTarget(null) }} className="flex-1 py-3 bg-white/5 rounded-xl font-bold text-xs uppercase hover:bg-white/10 transition-colors">Volver</button>
                                                                         <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleConfirmDelete('single') }} className="flex-[2] py-3 bg-red-500 text-white rounded-xl font-black text-xs uppercase hover:bg-red-600 shadow-[0_0_15px_rgba(239,68,68,0.3)] transition-colors">Solo esta clase</button>
                                                                     </div>
                                                                     {deleteTarget.serieId && (
-                                                                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleConfirmDelete('serie') }} className="w-full py-3 bg-red-950/50 border border-red-500/50 text-red-400 rounded-xl font-black text-xs uppercase hover:bg-red-900/50 transition-colors">Eliminar toda la serie</button>
+                                                                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleConfirmDelete('serie') }} className="w-full py-3 bg-red-950/50 border border-red-500/50 text-red-400 rounded-xl font-black text-xs uppercase hover:bg-red-900/50 transition-colors">Esta y las siguientes de la serie</button>
                                                                     )}
                                                                 </div>
                                                             </div>
