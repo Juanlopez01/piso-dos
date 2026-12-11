@@ -2,11 +2,9 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Montserrat } from 'next/font/google'
+import { montserrat } from '@/app/fonts'
 import { Loader2, Check, Instagram, ArrowLeft, ChevronDown } from 'lucide-react'
 import { registrarLeadVeranoAction } from '@/app/actions/verano'
-
-const montserrat = Montserrat({ subsets: ['latin'], weight: ['400', '700', '800', '900'] })
 
 const LIMA = '#D4E655'
 

@@ -1,4 +1,4 @@
-import { Inter } from "next/font/google";
+import { inter } from "@/app/fonts";
 import "./globals.css";
 import { Toaster } from "sonner";
 import { CashProvider } from "@/context/CashContext";
@@ -27,8 +27,6 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
 }
-
-const inter = Inter({ subsets: ["latin"] });
 
 export default function RootLayout({
   children,

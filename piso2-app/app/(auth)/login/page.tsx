@@ -6,12 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowUpRight, Loader2, ChevronLeft } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
-import { Montserrat } from 'next/font/google'
-
-const montserrat = Montserrat({
-    subsets: ['latin'],
-    weight: ['400', '700', '900']
-})
+import { montserrat } from '@/app/fonts'
 
 export default function LoginPage() {
     const router = useRouter()

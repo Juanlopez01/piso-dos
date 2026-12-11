@@ -19,10 +19,8 @@ import {
 } from '@/app/actions/talent'
 import { toast, Toaster } from 'sonner'
 import { Loader2, Plus, X, Pencil, Trash2, Star, Eye, EyeOff, Upload, ArrowLeftToLine, Sparkles, Lock, Inbox, Check, PauseCircle, Play, Search, Link2, MapPin, CalendarDays, Copy, ExternalLink, Users, Share2, MessageCircle, Globe, FileSignature } from 'lucide-react'
-import { Playfair_Display } from 'next/font/google'
+import { playfair as serif } from '@/app/fonts'
 import Lightbox, { type MediaItem, esVideoArchivo } from '@/components/Lightbox'
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['500', '600', '700'] })
 
 import { CATS, DISCIPLINAS, formVacio, inputCls, type Talento } from './constants'
 

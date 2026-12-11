@@ -3,13 +3,8 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Triangle, X, Menu, ArrowUpRight, UserIcon, Ticket, CalendarDays, MapPin, ArrowRight } from 'lucide-react'
-import { Montserrat } from 'next/font/google'
 import { createClient } from '@/utils/supabase/client'
-
-const montserrat = Montserrat({
-    subsets: ['latin'],
-    weight: ['400', '700', '900']
-})
+import { montserrat } from '@/app/fonts'
 
 
 
