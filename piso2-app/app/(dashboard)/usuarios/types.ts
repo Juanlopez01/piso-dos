@@ -29,6 +29,7 @@ export type RPCUsuario = {
     permisos_grupos?: string[]
     admin_finanzas?: boolean
     acceso_curaduria?: boolean
+    eventos_gestion?: boolean
 }
 
 export type RPCUsuariosData = {

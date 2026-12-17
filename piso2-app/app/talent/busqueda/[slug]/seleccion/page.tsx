@@ -5,11 +5,8 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { getBusquedaSeleccionAction, togglePreseleccionBusquedaAction, type BusquedaSeleccion } from '@/app/actions/talent'
 import { Loader2, ArrowLeft, MapPin, Play, Ruler, Cake, Globe, Download, Star, Mail, Phone, MessageCircle } from 'lucide-react'
-import { Playfair_Display, Montserrat } from 'next/font/google'
+import { playfair as serif, montserrat as sans } from '@/app/fonts'
 import { toast, Toaster } from 'sonner'
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
-const sans = Montserrat({ subsets: ['latin'], weight: ['300', '400', '500', '600'] })
 
 type Postulante = BusquedaSeleccion['postulantes'][number]
 

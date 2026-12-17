@@ -129,6 +129,12 @@ declare
     v_mes  int := extract(month from now());
     v_anio int := extract(year  from now());
 begin
+    -- Las cuotas van de MARZO a DICIEMBRE 2027. Fuera de ese rango no hay cuota
+    -- vencida: no se bloquea a nadie (evita bloqueos fantasma por meses sin cuota).
+    if not (v_anio = 2027 and v_mes between 3 and 12) then
+        return;
+    end if;
+
     update public.liga27_inscripciones i
        set estado = 'bloqueado',
            bloqueado_motivo = 'Cuota ' || v_mes || '/' || v_anio || ' impaga'

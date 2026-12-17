@@ -9,10 +9,7 @@ import { optimizeImage } from '@/utils/optimizeImage'
 import { getObraBySlugAction, crearPostulacionObraAction, type ObraPublica } from '@/app/actions/talent'
 import { toast, Toaster } from 'sonner'
 import { Loader2, Upload, ArrowLeft, CheckCircle2, X, MapPin, CalendarDays } from 'lucide-react'
-import { Playfair_Display, Montserrat } from 'next/font/google'
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
-const sans = Montserrat({ subsets: ['latin'], weight: ['300', '400', '500', '600'] })
+import { playfair as serif, montserrat as sans } from '@/app/fonts'
 
 const RUBROS = ['Bailarin/a', 'Acrobata', 'Modelo', 'Cantante', 'Musico/a', 'Actor/Actriz', 'Otro']
 const inputCls = "w-full bg-white border border-neutral-300 rounded-lg px-4 py-3 text-sm text-neutral-900 outline-none focus:border-black transition-colors"

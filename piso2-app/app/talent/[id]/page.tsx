@@ -4,10 +4,8 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, Loader2, X, Send, CheckCircle2 } from 'lucide-react'
-import { Montserrat } from 'next/font/google'
+import { montserrat } from '@/app/fonts'
 import { getTalentoAction, crearSolicitudTalentoAction, type TalentoPublico } from '@/app/actions/talent'
-
-const montserrat = Montserrat({ subsets: ['latin'], weight: ['300', '400', '700', '900'] })
 
 // Convierte un link de YouTube/Vimeo en URL embebible
 function toEmbed(url: string | null): string | null {

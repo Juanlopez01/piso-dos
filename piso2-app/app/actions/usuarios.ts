@@ -141,6 +141,25 @@ export async function toggleCuraduriaAction(usuarioId: string, valor: boolean) {
     }
 }
 
+// Permiso aditivo de GESTIÓN de Eventos (escritura total, igual que 'jefe_sala')
+// sin cambiar el rol. NO da los números ($ recaudado / liquidación). Solo admin.
+export async function toggleEventosGestionAction(usuarioId: string, valor: boolean) {
+    const supabase = await createClient()
+    try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session?.user) throw new Error('No autorizado')
+        const { data: actor } = await supabase.from('profiles').select('rol').eq('id', session.user.id).single()
+        if (actor?.rol !== 'admin') throw new Error('Solo un admin puede dar este acceso')
+        const admin = getAdminClient()
+        const { error } = await admin.from('profiles').update({ eventos_gestion: valor }).eq('id', usuarioId)
+        if (error) throw new Error(error.message)
+        revalidatePath('/usuarios')
+        return { success: true }
+    } catch (error: any) {
+        return { success: false, error: error.message }
+    }
+}
+
 export async function cambiarLigaAction(usuarioId: string, nuevoNivel: number | null) {
     const supabase = await createClient()
     try {
@@ -323,6 +342,12 @@ export async function asignarPackAction(
 
         // 🚀 4. EL ESTÁNDAR DE ORO: Registro en alumno_packs (FIFO Ready)
         const ahora = new Date();
+        // Si el producto tiene vencimiento fijo (temporada, ej: verano), manda esa fecha.
+        let vencFijoProd: string | null = null
+        if (productoIdLimpio) {
+            const { data: pr } = await supabaseAdmin.from('productos').select('vencimiento_fijo').eq('id', productoIdLimpio).maybeSingle()
+            vencFijoProd = (pr as any)?.vencimiento_fijo || null
+        }
         const { data: packManual, error: errPack } = await supabaseAdmin.from('alumno_packs').insert({
             user_id: usuarioId,
             producto_id: productoIdLimpio,
@@ -333,8 +358,10 @@ export async function asignarPackAction(
             precio_total: monto, // total pactado = lo cargado (para valor por clase del auto-inscribir)
             metodo_pago: metodoPago, // 🎯 ACÁ BLINDAMOS EL FUTURO
             fecha_compra: ahora.toISOString(),
-            // Carga manual: tope 60 días. La vigencia real (30d) arranca en la 1ª clase que use.
-            fecha_vencimiento: new Date(ahora.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+            // Carga manual: tope 60 días (o fecha fija del producto). La vigencia real (30d) arranca en la 1ª clase.
+            fecha_vencimiento: vencFijoProd
+                ? new Date(`${vencFijoProd}T23:59:59-03:00`).toISOString()
+                : new Date(ahora.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString(),
             estado: 'activo'
         }).select('id').single();
 
@@ -409,7 +436,7 @@ export async function ampliarPackAction(packId: string, nuevoProductoId: string,
         if (!packActual) throw new Error('No se encontró el pack')
         if (packActual.estado !== 'activo') throw new Error('Solo se puede ampliar un pack activo')
 
-        const { data: nuevoProd } = await supabaseAdmin.from('productos').select('id, nombre, tipo_clase, creditos, precio, pase_referencia').eq('id', nuevoProductoId).single()
+        const { data: nuevoProd } = await supabaseAdmin.from('productos').select('id, nombre, tipo_clase, creditos, precio, pase_referencia, vencimiento_fijo').eq('id', nuevoProductoId).single()
         if (!nuevoProd) throw new Error('No se encontró el pack destino')
         if (nuevoProd.tipo_clase !== packActual.tipo_clase) throw new Error('El pack destino tiene que ser del mismo tipo que el actual')
         if (Number(nuevoProd.creditos) <= Number(packActual.cantidad_inicial)) throw new Error(`El pack destino tiene que ser más grande que el actual (${packActual.cantidad_inicial} ${packActual.cantidad_inicial === 1 ? 'clase' : 'clases'}).`)
@@ -446,7 +473,12 @@ export async function ampliarPackAction(packId: string, nuevoProductoId: string,
 
         // Recalcular vigencia desde la clase MÁS ANTIGUA del pack (30 días desde
         // la 1ª clase, tope compra+60). La ampliación NO reinicia la vigencia.
-        {
+        // Si el producto destino tiene vencimiento fijo (temporada), manda esa fecha.
+        if (nuevoProd.vencimiento_fijo) {
+            await supabaseAdmin.from('alumno_packs').update({
+                fecha_vencimiento: new Date(`${nuevoProd.vencimiento_fijo}T23:59:59-03:00`).toISOString(),
+            }).eq('id', packId)
+        } else {
             const { data: inscP } = await supabaseAdmin.from('inscripciones').select('clase:clases(inicio)').eq('pack_usado_id', packId)
             const inicios = (inscP || []).map((i: any) => (Array.isArray(i.clase) ? i.clase[0] : i.clase)?.inicio).filter(Boolean).map((s: string) => new Date(s).getTime())
             if (inicios.length) {
@@ -487,6 +519,76 @@ export async function ampliarPackAction(packId: string, nuevoProductoId: string,
 
         // Reconciliar el contador del perfil con los packs (fuente de verdad).
         await sincronizarCreditosDePacks(supabaseAdmin, usuarioId)
+        revalidatePath('/usuarios')
+        return { success: true }
+    } catch (error: any) {
+        return { success: false, error: error.message }
+    }
+}
+
+// Cambia (CORRIGE) un pack comprado por error a OTRO producto cualquiera —otro tipo,
+// más chico o más grande—, SIN cobrar ni devolver nada: la plata ya abonada
+// (monto_abonado) se mantiene como reserva del pack nuevo. Pensado para "compró el
+// pack equivocado". Solo para packs SIN usar (créditos intactos), para no romper la
+// cuenta de créditos ya consumidos. No toca la caja (la plata no se mueve): solo
+// cambia a qué producto corresponde el pack.
+export async function cambiarPackAction(packId: string, nuevoProductoId: string) {
+    const supabase = await createClient()
+    const admin = getAdminClient()
+    try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session?.user) throw new Error('No autorizado')
+
+        const { data: pack } = await admin.from('alumno_packs').select('*').eq('id', packId).single()
+        if (!pack) throw new Error('No se encontró el pack')
+        if (pack.estado !== 'activo') throw new Error('Solo se puede cambiar un pack activo')
+        if (Number(pack.creditos_restantes) !== Number(pack.cantidad_inicial))
+            throw new Error('Este pack ya tiene clases usadas; no se puede cambiar. Para ese caso usá "Ampliar pack" o contactá al administrador.')
+
+        const { data: prod } = await admin.from('productos')
+            .select('id, nombre, tipo_clase, creditos, precio, pase_referencia, vencimiento_fijo')
+            .eq('id', nuevoProductoId).single()
+        if (!prod) throw new Error('No se encontró el producto destino')
+        if (prod.id === pack.producto_id) throw new Error('Es el mismo pack que ya tiene cargado')
+
+        const usuarioId = pack.user_id
+
+        // 1) Si el pack ACTUAL era exclusivo, descontar los pases que haya cargado
+        //    (clampeado a 0: si fue una reserva sin pases cargados, no hace nada).
+        if (pack.tipo_clase === 'exclusivo' && pack.producto_id) {
+            const { data: prodViejo } = await admin.from('productos').select('pase_referencia').eq('id', pack.producto_id).maybeSingle()
+            const ref = prodViejo?.pase_referencia
+            if (ref) {
+                const { data: pe } = await admin.from('pases_exclusivos').select('id, cantidad').eq('usuario_id', usuarioId).eq('pase_referencia', ref).maybeSingle()
+                if (pe) {
+                    const nueva = Math.max(0, Number(pe.cantidad) - Number(pack.cantidad_inicial))
+                    await admin.from('pases_exclusivos').update({ cantidad: nueva }).eq('id', pe.id)
+                }
+            }
+        }
+
+        // 2) Transformar el pack al producto nuevo. monto_abonado (la reserva) y estado
+        //    quedan igual; la deuda se recalcula sola (precio_total - monto_abonado).
+        const { error: eUp } = await admin.from('alumno_packs').update({
+            producto_id: prod.id,
+            tipo_clase: prod.tipo_clase,
+            cantidad_inicial: Number(prod.creditos),
+            creditos_restantes: Number(prod.creditos),
+            precio_total: Number(prod.precio),
+            // Si el nuevo producto tiene vencimiento fijo (temporada), lo aplicamos.
+            ...(prod.vencimiento_fijo ? { fecha_vencimiento: new Date(`${prod.vencimiento_fijo}T23:59:59-03:00`).toISOString() } : {}),
+        }).eq('id', packId)
+        if (eUp) throw new Error('Error al actualizar el pack')
+
+        // 3) Si el pack NUEVO es exclusivo, cargar sus pases (igual que una venta normal).
+        if (prod.tipo_clase === 'exclusivo' && prod.pase_referencia) {
+            await admin.rpc('cargar_pase_exclusivo_manual', {
+                p_usuario_id: usuarioId, p_referencia: prod.pase_referencia, p_cantidad: Number(prod.creditos)
+            })
+        }
+
+        // 4) Reconciliar los contadores regular/especial del perfil desde los packs.
+        await sincronizarCreditosDePacks(admin, usuarioId)
         revalidatePath('/usuarios')
         return { success: true }
     } catch (error: any) {

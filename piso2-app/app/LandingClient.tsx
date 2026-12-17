@@ -4,12 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { ArrowUpRight, Triangle, Play, ArrowRight, Menu, X, MapPin, Instagram, Mail, InstagramIcon, Loader2, User as UserIcon, MonitorSmartphone, Music, Ticket, CalendarDays } from 'lucide-react'
-import { Montserrat } from 'next/font/google'
-
-const montserrat = Montserrat({
-  subsets: ['latin'],
-  weight: ['400', '700', '900']
-})
+import { montserrat } from '@/app/fonts'
 
 export default function LandingClient({ carteleraIniciales, ligaLanzamiento }: { carteleraIniciales: any[]; ligaLanzamiento?: { titulo: string; subtitulo?: string | null; cta_texto?: string | null } | null }) {
   const [activeSection, setActiveSection] = useState<'2m' | '2e' | '2s'>('2m')

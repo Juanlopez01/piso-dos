@@ -6,10 +6,7 @@ import { useRouter } from 'next/navigation'
 import { registrarTalentoAction } from '@/app/actions/talent-auth'
 import { toast, Toaster } from 'sonner'
 import { Loader2, ArrowLeft } from 'lucide-react'
-import { Playfair_Display, Montserrat } from 'next/font/google'
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
-const sans = Montserrat({ subsets: ['latin'], weight: ['300', '400', '500', '600'] })
+import { playfair as serif, montserrat as sans } from '@/app/fonts'
 
 const inputCls = "w-full bg-white border border-neutral-300 rounded-lg px-4 py-3 text-sm text-neutral-900 outline-none focus:border-black transition-colors"
 const labelCls = "text-[10px] font-semibold tracking-[0.15em] uppercase text-neutral-500 block mb-1.5"

@@ -18,7 +18,7 @@ import {
     ChevronLeft, ChevronRight, X, Plus, MapPin, Trash2, Loader2,
     Info, DollarSign, Image as ImageIcon, Briefcase, GraduationCap,
     Music, User, AlertCircle, CalendarDays, Star, UsersRound, Building2, Sparkles, Pencil,
-    CopyPlus, ShieldAlert, Theater
+    CopyPlus, ShieldAlert, Theater, Search
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import Image from 'next/image'
@@ -347,6 +347,21 @@ export default function CalendarioPage() {
     const ritmos = data?.ritmos || []
     const companias = data?.companias || []
 
+    // Buscador para el selector de profe (la lista es enorme). Filtra por nombre,
+    // ignorando mayúsculas y acentos. Siempre deja visible al profe ya elegido.
+    const [profeSearch, setProfeSearch] = useState('')
+    const normProfe = (t: string) => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    const profesoresFiltrados = profeSearch.trim()
+        ? profesores.filter((p: any) => normProfe(p.nombre_completo).includes(normProfe(profeSearch)))
+        : profesores
+    const conSeleccion = (lista: any[], selId: string) => {
+        if (selId && !lista.some((p: any) => p.id === selId)) {
+            const sel = profesores.find((p: any) => p.id === selId)
+            if (sel) return [sel, ...lista]
+        }
+        return lista
+    }
+
     useEffect(() => {
         if (error) {
             console.error("🚨 Error cargando agenda:", error);
@@ -530,7 +545,7 @@ export default function CalendarioPage() {
         try {
             const res = option === 'single'
                 ? await cancelarClaseAction({ claseId: deleteTarget.id })
-                : await cancelarClaseAction({ serieId: deleteTarget.serieId as string })
+                : await cancelarClaseAction({ claseId: deleteTarget.id, serieId: deleteTarget.serieId as string })
 
             if (!res.success) throw new Error(res.error)
 
@@ -757,14 +772,14 @@ export default function CalendarioPage() {
                                                             <div className="bg-[#09090b] border border-red-500/30 rounded-3xl p-6 max-w-sm w-full shadow-2xl flex flex-col items-center" onClick={e => e.stopPropagation()}>
                                                                 <AlertCircle className="text-red-500 mb-3" size={40} />
                                                                 <h4 className="text-white font-black uppercase text-lg mb-1">¿Cancelar Clase?</h4>
-                                                                <p className="text-gray-400 text-xs mb-6 leading-relaxed">Esta acción cancelará la clase de la agenda y no se puede revertir.</p>
+                                                                <p className="text-gray-400 text-xs mb-6 leading-relaxed">Se cancela la clase de la agenda. La asistencia ya marcada se conserva. "Toda la serie" cancela ESTA clase y las SIGUIENTES de la serie — las de meses anteriores no se tocan.</p>
                                                                 <div className="flex flex-col gap-3 w-full">
                                                                     <div className="flex gap-3 w-full">
                                                                         <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteTarget(null) }} className="flex-1 py-3 bg-white/5 rounded-xl font-bold text-xs uppercase hover:bg-white/10 transition-colors">Volver</button>
                                                                         <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleConfirmDelete('single') }} className="flex-[2] py-3 bg-red-500 text-white rounded-xl font-black text-xs uppercase hover:bg-red-600 shadow-[0_0_15px_rgba(239,68,68,0.3)] transition-colors">Solo esta clase</button>
                                                                     </div>
                                                                     {deleteTarget.serieId && (
-                                                                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleConfirmDelete('serie') }} className="w-full py-3 bg-red-950/50 border border-red-500/50 text-red-400 rounded-xl font-black text-xs uppercase hover:bg-red-900/50 transition-colors">Eliminar toda la serie</button>
+                                                                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleConfirmDelete('serie') }} className="w-full py-3 bg-red-950/50 border border-red-500/50 text-red-400 rounded-xl font-black text-xs uppercase hover:bg-red-900/50 transition-colors">Esta y las siguientes de la serie</button>
                                                                     )}
                                                                 </div>
                                                             </div>
@@ -927,8 +942,14 @@ export default function CalendarioPage() {
                                                         <select value={form.salaId} onChange={e => setForm({ ...form, salaId: e.target.value })} className="bg-[#111] border border-white/10 rounded-lg p-3 text-white text-[10px]"><option value="">Sala...</option>{salasDisponibles.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
                                                     </div>
                                                     <div className="space-y-3 pt-4 border-t border-white/5">
-                                                        <select required value={form.profeId} onChange={e => setForm({ ...form, profeId: e.target.value })} className="w-full bg-[#111] border border-white/10 rounded-lg p-3 text-white text-xs"><option value="">Profe Titular...</option>{profesores.map(p => <option key={p.id} value={p.id}>{p.nombre_completo}</option>)}</select>
-                                                        <select value={form.profe2Id} onChange={e => setForm({ ...form, profe2Id: e.target.value })} className="w-full bg-[#111] border border-white/10 rounded-lg p-3 text-white text-xs"><option value="">Segundo Profe (Opcional)...</option>{profesores.filter(p => p.id !== form.profeId).map(p => <option key={p.id} value={p.id}>{p.nombre_completo}</option>)}</select>
+                                                        <div className="relative">
+                                                            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                                                            <input type="text" value={profeSearch} onChange={e => setProfeSearch(e.target.value)} placeholder="Buscar profe por nombre..." className="w-full bg-[#111] border border-white/10 rounded-lg py-2.5 pl-9 pr-8 text-white text-xs outline-none focus:border-white/30" />
+                                                            {profeSearch && <button type="button" onClick={() => setProfeSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"><X size={14} /></button>}
+                                                        </div>
+                                                        <select required value={form.profeId} onChange={e => setForm({ ...form, profeId: e.target.value })} className="w-full bg-[#111] border border-white/10 rounded-lg p-3 text-white text-xs"><option value="">Profe Titular...</option>{conSeleccion(profesoresFiltrados, form.profeId).map(p => <option key={p.id} value={p.id}>{p.nombre_completo}</option>)}</select>
+                                                        <select value={form.profe2Id} onChange={e => setForm({ ...form, profe2Id: e.target.value })} className="w-full bg-[#111] border border-white/10 rounded-lg p-3 text-white text-xs"><option value="">Segundo Profe (Opcional)...</option>{conSeleccion(profesoresFiltrados.filter(p => p.id !== form.profeId), form.profe2Id).map(p => <option key={p.id} value={p.id}>{p.nombre_completo}</option>)}</select>
+                                                        {profeSearch && profesoresFiltrados.length === 0 && <p className="text-[10px] text-yellow-500/80">Ningún profe coincide con "{profeSearch}".</p>}
                                                     </div>
                                                 </div>
                                                 {/* FLYER */}

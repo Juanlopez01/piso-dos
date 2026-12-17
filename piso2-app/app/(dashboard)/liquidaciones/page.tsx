@@ -50,7 +50,7 @@ const fetchLiquidacionesGlobales = async ([key, mesKey]: [string, string]) => {
         .from('clases')
         .select(`
             id, nombre, inicio, tipo_clase, tipo_acuerdo, valor_acuerdo, estado, pagado_profe, compania_id, liga_nivel,
-            profesor:profiles!profesor_id(id, nombre_completo),
+            profesor:profiles!profesor_id(id, nombre_completo, alias_cbu),
             inscripciones (
                 valor_credito,
                 presente,
@@ -138,7 +138,7 @@ const fetchLiquidacionesGlobales = async ([key, mesKey]: [string, string]) => {
             const profNombre = clase.profesor?.nombre_completo || 'Staff Sin Asignar'
 
             if (!liquidacionesPorProfe[profId]) {
-                liquidacionesPorProfe[profId] = { id: profId, nombre: profNombre, clases: [], total_pago: 0, total_recaudado: 0 }
+                liquidacionesPorProfe[profId] = { id: profId, nombre: profNombre, alias_cbu: clase.profesor?.alias_cbu || null, clases: [], total_pago: 0, total_recaudado: 0 }
             }
 
             const inscripcionesArreglo = Array.isArray(clase.inscripciones) ? clase.inscripciones : []

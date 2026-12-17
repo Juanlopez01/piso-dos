@@ -7,10 +7,7 @@ import { getBusquedaBySlugAction, type BusquedaPublica } from '@/app/actions/tal
 import { getMiPerfilAction, postularABusquedaSesionAction, type MiPerfil } from '@/app/actions/talent-auth'
 import { toast, Toaster } from 'sonner'
 import { Loader2, ArrowLeft, ArrowRight, CheckCircle2, MapPin, CalendarDays, UserPlus, LogIn } from 'lucide-react'
-import { Playfair_Display, Montserrat } from 'next/font/google'
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
-const sans = Montserrat({ subsets: ['latin'], weight: ['300', '400', '500', '600'] })
+import { playfair as serif, montserrat as sans } from '@/app/fonts'
 
 export default function BusquedaPublicaPage() {
     const params = useParams()

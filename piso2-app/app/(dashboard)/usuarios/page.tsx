@@ -9,7 +9,7 @@ import {
     Search, Filter, User, Shield, Briefcase, GraduationCap,
     MessageSquare, Save, Loader2, Tag, X, Phone, UserPlus, Lock, ShieldAlert, CreditCard, Calendar,
     Wallet, Trophy, Star, Snowflake, UsersRound, Percent, Camera, IdCard, Mail, Activity, TrendingUp,
-    Eye, History, ShoppingCart, Smartphone, ChevronDown, ChevronUp, Package, KeyRound, Settings2, Library, Repeat, Trash2, DollarSign, Theater, Landmark
+    Eye, History, ShoppingCart, Smartphone, ChevronDown, ChevronUp, Package, KeyRound, Settings2, Library, Repeat, Trash2, DollarSign, Theater, Landmark, Ticket, RefreshCw
 } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
 import { format } from 'date-fns'
@@ -26,10 +26,12 @@ import {
     ajustarCreditosAction,
     getPacksAmpliablesAction,
     ampliarPackAction,
+    cambiarPackAction,
     eliminarUsuarioCompletoAction,
     resetearAccesoAction,
     generarLinkRecuperacionAction,
-    toggleCuraduriaAction
+    toggleCuraduriaAction,
+    toggleEventosGestionAction
 } from '@/app/actions/usuarios'
 import { toggleFinanzasAction } from '@/app/actions/libro-admin'
 
@@ -100,6 +102,11 @@ function UsuariosContent() {
     const [loadingSueltas, setLoadingSueltas] = useState(false)
     const [convertForm, setConvertForm] = useState<{ packId: string; productoId: string; monto: string; metodo: string }>({ packId: '', productoId: '', monto: '', metodo: 'efectivo' })
     const [convirtiendo, setConvirtiendo] = useState(false)
+
+    // Cambiar pack (corrección: compró el pack equivocado) — a cualquier producto, sin cobrar
+    const [cambiarOpen, setCambiarOpen] = useState(false)
+    const [cambiarForm, setCambiarForm] = useState<{ packId: string; productoId: string }>({ packId: '', productoId: '' })
+    const [cambiando, setCambiando] = useState(false)
 
     const { data, error, isLoading, mutate } = useSWR('usuarios_completo', fetcher, { revalidateOnFocus: false })
 
@@ -212,6 +219,17 @@ function UsuariosContent() {
         if (response.success) { toast.success(nuevo ? 'Acceso a Curaduría dado' : 'Acceso a Curaduría quitado'); mutate() }
         else toast.error(response.error || 'No se pudo')
         setCuraduriaId(null)
+    }
+
+    const [eventosGestionId, setEventosGestionId] = useState<string | null>(null)
+    const toggleEventosGestion = async (u: any) => {
+        if (userRole !== 'admin') return toast.error('Solo un admin puede dar este acceso')
+        const nuevo = !u.eventos_gestion
+        setEventosGestionId(u.id)
+        const response = await toggleEventosGestionAction(u.id, nuevo)
+        if (response.success) { toast.success(nuevo ? 'Gestión de Eventos dada' : 'Gestión de Eventos quitada'); mutate() }
+        else toast.error(response.error || 'No se pudo')
+        setEventosGestionId(null)
     }
 
     const cambiarNivelLiga = async (usuarioId: string, nuevoNivel: number | null) => {
@@ -586,6 +604,29 @@ function UsuariosContent() {
         else toast.error(res.error || 'Error al ampliar el pack')
     }
 
+    // --- Cambiar pack (corrección) ---
+    const openCambiarModal = async (user: UsuarioDirectorio) => {
+        setSelectedUser(user)
+        setCambiarForm({ packId: '', productoId: '' })
+        setSueltas([])
+        setCambiarOpen(true)
+        setLoadingSueltas(true)
+        const res = await getPacksAmpliablesAction(user.id)
+        setSueltas((res as any[]) || [])
+        setLoadingSueltas(false)
+    }
+
+    const handleCambiar = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!cambiarForm.packId) return toast.error('Elegí el pack a cambiar')
+        if (!cambiarForm.productoId) return toast.error('Elegí el pack nuevo')
+        setCambiando(true)
+        const res = await cambiarPackAction(cambiarForm.packId, cambiarForm.productoId)
+        setCambiando(false)
+        if (res.success) { toast.success('Pack cambiado'); setCambiarOpen(false); mutate() }
+        else toast.error(res.error || 'No se pudo cambiar el pack')
+    }
+
     const handlePackSelectionChange = (packId: string) => {
         const prod = productos.find(p => p.id === packId)
         let suggestedMonto = prod ? prod.precio.toString() : '';
@@ -854,6 +895,10 @@ function UsuariosContent() {
                                                 <Repeat size={12} /> Ampliar pack
                                             </button>
 
+                                            <button onClick={() => openCambiarModal(u)} className="flex-1 py-2 rounded-xl border bg-sky-500/10 text-sky-400 border-sky-500/20 hover:bg-sky-500 hover:text-white text-[10px] font-black uppercase transition-colors flex items-center justify-center gap-1.5">
+                                                <RefreshCw size={12} /> Cambiar pack
+                                            </button>
+
                                             {(u.nivel_liga === 1 || u.nivel_liga === 2 || u.nivel_liga === '1' || u.nivel_liga === '2') && (
                                                 <button onClick={() => openCobroLigaModal(u)} className="flex-1 py-2 rounded-xl border bg-[#D4E655]/10 text-[#D4E655] border-[#D4E655]/20 hover:bg-[#D4E655] hover:text-black text-[10px] font-black uppercase transition-colors flex items-center justify-center gap-1.5 shadow-[0_0_10px_rgba(212,230,85,0.05)]">
                                                     <Trophy size={12} /> C. Liga
@@ -946,6 +991,15 @@ function UsuariosContent() {
                                                 className={`flex-1 py-2.5 flex items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${u.acceso_curaduria ? 'border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500 hover:text-white' : 'border-white/10 bg-[#111] text-gray-500 hover:border-purple-500/40 hover:text-purple-300'}`}
                                             >
                                                 {curaduriaId === u.id ? <Loader2 size={14} className="animate-spin" /> : <Theater size={14} />}
+                                            </button>
+
+                                            <button
+                                                onClick={() => toggleEventosGestion(u)}
+                                                disabled={eventosGestionId === u.id}
+                                                title={u.eventos_gestion ? 'Quitar gestión de Eventos' : 'Dar gestión total de Eventos (sin los números)'}
+                                                className={`flex-1 py-2.5 flex items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${u.eventos_gestion ? 'border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500 hover:text-white' : 'border-white/10 bg-[#111] text-gray-500 hover:border-sky-500/40 hover:text-sky-300'}`}
+                                            >
+                                                {eventosGestionId === u.id ? <Loader2 size={14} className="animate-spin" /> : <Ticket size={14} />}
                                             </button>
 
                                             <button
@@ -1583,6 +1637,74 @@ function UsuariosContent() {
                                             </div>
                                             <button disabled={convirtiendo} type="submit" className="w-full bg-purple-500 text-white font-black uppercase py-4 rounded-xl hover:bg-purple-600 transition-all text-xs tracking-widest flex items-center justify-center gap-2">
                                                 {convirtiendo ? <Loader2 className="animate-spin" size={16} /> : <Repeat size={16} />} Ampliar y cobrar
+                                            </button>
+                                        </>
+                                    )}
+                                </form>
+                            )}
+                        </div>
+                    </div>
+                )
+            })()}
+
+            {/* MODAL: CAMBIAR PACK (corrección: compró el pack equivocado) */}
+            {cambiarOpen && selectedUser && (() => {
+                const nombreProd = (x: any) => (Array.isArray(x?.producto) ? x.producto[0]?.nombre : x?.producto?.nombre) || 'Pack'
+                // Solo packs SIN usar (créditos intactos): cambiar uno ya usado rompería la cuenta.
+                const packsSinUsar = (sueltas || []).filter(s => Number(s.creditos_restantes) === Number(s.cantidad_inicial))
+                const packSel = packsSinUsar.find(s => s.id === cambiarForm.packId)
+                const prodSel = productos.find(p => p.id === cambiarForm.productoId)
+                const productosDestino = productos.filter(p => Number(p.creditos) > 0)
+                return (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm p-4 animate-in fade-in">
+                        <div className="bg-[#09090b] border border-white/10 w-full max-w-md rounded-2xl p-8 shadow-2xl relative max-h-[92vh] overflow-y-auto">
+                            <div className="flex justify-between items-start mb-6 pb-4 border-b border-white/10">
+                                <div>
+                                    <h3 className="text-xl font-black text-white uppercase flex items-center gap-2"><RefreshCw className="text-sky-400" size={20} /> Cambiar pack</h3>
+                                    <p className="text-[10px] font-bold text-gray-500 uppercase mt-1">Para: <span className="text-white">{selectedUser.nombre_completo}</span></p>
+                                </div>
+                                <button onClick={() => setCambiarOpen(false)}><X className="text-gray-500 hover:text-white" /></button>
+                            </div>
+
+                            <div className="bg-sky-500/5 border border-sky-500/20 rounded-xl p-3 text-[11px] text-gray-300 leading-relaxed mb-5">
+                                Para corregir cuando el alumno <b className="text-white">compró el pack equivocado</b>. Cambia el pack por otro cualquiera (otro tipo, más chico o más grande) <b className="text-white">sin cobrar ni devolver</b>: lo ya abonado se mantiene como reserva del pack nuevo. Solo packs <b className="text-white">sin usar</b>.
+                            </div>
+
+                            {loadingSueltas ? (
+                                <div className="flex justify-center py-10"><Loader2 className="animate-spin text-sky-400" /></div>
+                            ) : packsSinUsar.length === 0 ? (
+                                <p className="text-center text-xs text-gray-500 uppercase font-bold py-10">Este alumno no tiene packs sin usar para cambiar.</p>
+                            ) : (
+                                <form onSubmit={handleCambiar} className="space-y-5">
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Pack a cambiar</label>
+                                        <select required value={cambiarForm.packId} onChange={e => setCambiarForm({ ...cambiarForm, packId: e.target.value, productoId: '' })} className="w-full bg-[#111] border border-white/10 rounded-xl p-4 text-white text-sm outline-none focus:border-sky-400">
+                                            <option value="" disabled>Elegí el pack...</option>
+                                            {packsSinUsar.map(s => (
+                                                <option key={s.id} value={s.id}>{nombreProd(s)} ({s.cantidad_inicial} clases) — pagó ${Number(s.monto_abonado || 0).toLocaleString()}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    {packSel && (
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Cambiar por</label>
+                                            <select required value={cambiarForm.productoId} onChange={e => setCambiarForm({ ...cambiarForm, productoId: e.target.value })} className="w-full bg-[#111] border border-white/10 rounded-xl p-4 text-white text-sm outline-none focus:border-sky-400">
+                                                <option value="" disabled>Elegí el pack nuevo...</option>
+                                                {productosDestino.map(p => (
+                                                    <option key={p.id} value={p.id}>{p.nombre} ({p.creditos} clases) - ${Number(p.precio).toLocaleString()}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {prodSel && packSel && (
+                                        <>
+                                            <div className="bg-sky-500/5 border border-sky-500/20 rounded-xl p-3 text-[11px] text-gray-300 leading-relaxed">
+                                                Pack nuevo: <b className="text-white">{prodSel.nombre}</b> → <b className="text-white">{prodSel.creditos}</b> créditos. Precio <b className="text-white">${Number(prodSel.precio).toLocaleString()}</b> − ya abonó <b className="text-white">${Number(packSel.monto_abonado || 0).toLocaleString()}</b> = <b className="text-sky-300">${Math.max(0, Number(prodSel.precio) - Number(packSel.monto_abonado || 0)).toLocaleString()}</b> que le quedan por pagar. No se cobra nada ahora.
+                                            </div>
+                                            <button disabled={cambiando} type="submit" className="w-full bg-sky-500 text-white font-black uppercase py-4 rounded-xl hover:bg-sky-600 transition-all text-xs tracking-widest flex items-center justify-center gap-2">
+                                                {cambiando ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />} Cambiar pack
                                             </button>
                                         </>
                                     )}

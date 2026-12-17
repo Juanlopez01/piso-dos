@@ -21,13 +21,21 @@ const getAdminClient = () => {
 // desde la compra (tope, por si nunca la usan o arrancan muy tarde).
 // ============================================================================
 const _DIA = 24 * 60 * 60 * 1000
-function calcVencimientoPack(fechaCompraISO: string, claseInicioISO: string): string {
+// Si el producto tiene vencimiento_fijo (fecha de temporada, ej: verano), ese día
+// (fin del día, hora Argentina) manda y se ignora la regla 30/60. Si no, vence a
+// los 30 días de la 1ª clase, con tope 60 desde la compra.
+function finDelDiaAR(fechaDate: string): string {
+    return new Date(`${fechaDate}T23:59:59-03:00`).toISOString()
+}
+function calcVencimientoPack(fechaCompraISO: string, claseInicioISO: string, vencimientoFijo?: string | null): string {
+    if (vencimientoFijo) return finDelDiaAR(vencimientoFijo)
     const tope = new Date(fechaCompraISO).getTime() + 60 * _DIA
     const desdeClase = new Date(claseInicioISO).getTime() + 30 * _DIA
     return new Date(Math.min(tope, desdeClase)).toISOString()
 }
-// Fecha de vencimiento "sin usar": el tope de 60 días desde la compra.
-function vencimientoTope(fechaCompraISO: string): string {
+// Fecha de vencimiento "sin usar": el tope de 60 días desde la compra (o la fecha fija).
+function vencimientoTope(fechaCompraISO: string, vencimientoFijo?: string | null): string {
+    if (vencimientoFijo) return finDelDiaAR(vencimientoFijo)
     return new Date(new Date(fechaCompraISO).getTime() + 60 * _DIA).toISOString()
 }
 // Chequeo previo a vender un pack: ¿el alumno YA tiene un pack activo de ese
@@ -74,8 +82,9 @@ export async function checkAlumnoPackActivoAction(userId: string, claseId: strin
 // conversiones (suelta→pack) o reservas fuera de orden no corren el vencimiento.
 async function iniciarVigenciaPack(admin: any, packId: string | null | undefined, claseInicioISO: string | null | undefined) {
     if (!packId) return
-    const { data: pk } = await admin.from('alumno_packs').select('fecha_compra, fecha_primera_asistencia').eq('id', packId).maybeSingle()
+    const { data: pk } = await admin.from('alumno_packs').select('fecha_compra, fecha_primera_asistencia, producto:productos(vencimiento_fijo)').eq('id', packId).maybeSingle()
     if (!pk) return
+    const vencFijo = (Array.isArray(pk.producto) ? pk.producto[0] : pk.producto)?.vencimiento_fijo || null
 
     const candidatos: number[] = []
     if (claseInicioISO) candidatos.push(new Date(claseInicioISO).getTime())
@@ -94,7 +103,7 @@ async function iniciarVigenciaPack(admin: any, packId: string | null | undefined
     const primera = new Date(minMs).toISOString()
     await admin.from('alumno_packs').update({
         fecha_primera_asistencia: primera,
-        fecha_vencimiento: calcVencimientoPack(pk.fecha_compra || new Date().toISOString(), primera),
+        fecha_vencimiento: calcVencimientoPack(pk.fecha_compra || new Date().toISOString(), primera, vencFijo),
     }).eq('id', packId)
 }
 
@@ -404,7 +413,7 @@ export async function procesarInscripcionAction(payload: any) {
                 modalidadInsc = 'Pase Exclusivo (Pack)';
                 if (!payload.p_user_id || !productoIdLimpio) throw new Error('Faltan datos del pack.');
 
-                const { data: prod } = await supabaseAdmin.from('productos').select('creditos').eq('id', productoIdLimpio).single();
+                const { data: prod } = await supabaseAdmin.from('productos').select('creditos, vencimiento_fijo').eq('id', productoIdLimpio).single();
                 const creditosDelPack = prod ? prod.creditos : 0;
 
                 // Total pactado = lo que paga ahora + lo que queda a deber (seña).
@@ -434,8 +443,8 @@ export async function procesarInscripcionAction(payload: any) {
                     precio_total: totalPack,
                     metodo_pago: payload.p_metodo_pago,
                     fecha_compra: ahora.toISOString(),
-                    // Vigencia anclada a la primera clase (esta) — tope 60 días desde la compra.
-                    fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), claseDb.inicio),
+                    // Vigencia: fecha fija del producto si tiene; si no, 1ª clase +30d (tope compra+60).
+                    fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), claseDb.inicio, prod?.vencimiento_fijo),
                     fecha_primera_asistencia: claseDb.inicio,
                     estado: (creditosDelPack - 1) > 0 ? 'activo' : 'agotado'
                 }).select().single();
@@ -512,7 +521,7 @@ export async function procesarInscripcionAction(payload: any) {
                 modalidadInsc = 'Pack';
                 if (!payload.p_user_id || !productoIdLimpio) throw new Error('Faltan datos del pack.');
 
-                const { data: prod } = await supabaseAdmin.from('productos').select('creditos, tipo_clase').eq('id', productoIdLimpio).single();
+                const { data: prod } = await supabaseAdmin.from('productos').select('creditos, tipo_clase, vencimiento_fijo').eq('id', productoIdLimpio).single();
                 const creditosDelPack = prod ? prod.creditos : 0;
                 const tipoClaseProd = prod?.tipo_clase || tipoPackBusqueda;
 
@@ -543,8 +552,8 @@ export async function procesarInscripcionAction(payload: any) {
                     precio_total: totalPack,
                     metodo_pago: payload.p_metodo_pago,
                     fecha_compra: ahora.toISOString(),
-                    // Vigencia anclada a la primera clase (esta) — tope 60 días desde la compra.
-                    fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), claseDb.inicio),
+                    // Vigencia: fecha fija del producto si tiene; si no, 1ª clase +30d (tope compra+60).
+                    fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), claseDb.inicio, prod?.vencimiento_fijo),
                     fecha_primera_asistencia: claseDb.inicio,
                     estado: (creditosDelPack - 1) > 0 ? 'activo' : 'agotado'
                 }).select().single();
@@ -823,7 +832,7 @@ export async function convertirAsistenteAPackAction(payload: {
         if (!insc) throw new Error('No se encontró la inscripción')
 
         const { data: prod } = await admin.from('productos')
-            .select('id, nombre, tipo_clase, creditos, precio, pase_referencia')
+            .select('id, nombre, tipo_clase, creditos, precio, pase_referencia, vencimiento_fijo')
             .eq('id', payload.productoId).single()
         if (!prod) throw new Error('No se encontró el pack destino')
         if (Number(prod.creditos) <= 1) throw new Error('El destino tiene que ser un pack (más de 1 clase)')
@@ -881,6 +890,8 @@ export async function convertirAsistenteAPackAction(payload: {
                 monto_abonado: Number(packConvert.monto_abonado) + Number(payload.diferencia),
                 precio_total: Number(prod.precio),
                 estado: 'activo',
+                // Si el destino tiene vencimiento fijo (temporada), lo aplicamos.
+                ...(prod.vencimiento_fijo ? { fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), ahora.toISOString(), prod.vencimiento_fijo) } : {}),
             }).eq('id', packConvert.id)
             if (errUp) throw new Error('Error al convertir el pack: ' + errUp.message)
         } else {
@@ -889,8 +900,9 @@ export async function convertirAsistenteAPackAction(payload: {
                 cantidad_inicial: Number(prod.creditos), creditos_restantes: delta,
                 monto_abonado: montoTotal, precio_total: Number(prod.precio),
                 metodo_pago: payload.metodoPago, fecha_compra: ahora.toISOString(),
-                // Nace de una suelta que ya se tomó → la vigencia arranca ahora (30d, tope 60d).
-                fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), ahora.toISOString()),
+                // Nace de una suelta que ya se tomó → la vigencia arranca ahora (30d, tope 60d),
+                // salvo que el producto tenga vencimiento fijo (temporada).
+                fecha_vencimiento: calcVencimientoPack(ahora.toISOString(), ahora.toISOString(), prod.vencimiento_fijo),
                 fecha_primera_asistencia: ahora.toISOString(),
                 estado: 'activo'
             }).select('id').single()

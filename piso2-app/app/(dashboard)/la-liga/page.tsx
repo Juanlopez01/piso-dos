@@ -514,7 +514,7 @@ function LaLigaContent() {
         )
     }
 
-    const { profile, isStaff, canManage, legajoCompleto, avisos, materias, misNotas, deudaCuota, miSaldoPendiente, miSaldoPendienteEfectivo, allStudents, criterios, clasesDelMes, miAsistencia } = data
+    const { profile, isStaff, canManage, legajoCompleto, avisos, materias, materiasCuatri = [], misNotas, deudaCuota, miSaldoPendiente, miSaldoPendienteEfectivo, allStudents, criterios, clasesDelMes, miAsistencia } = data
     const nivelActual = profile.nivel_liga || profile.nivel || 1
 
     // 🚀 Asistencia a mostrar: por mes (default) o por rango si está activo
@@ -1242,9 +1242,9 @@ function LaLigaContent() {
                                     {/* Cuatrimestre que se ve/edita según el mes de arriba */}
                                     <h4 className="text-[10px] font-black uppercase tracking-widest text-[#D4E655] mb-3 border-b border-white/10 pb-2">{labelCuatri(cuatriDe(mesDashboard, anioDashboard))} <span className="text-gray-500 normal-case">· editable (mes {mesDashboard}/{anioDashboard})</span></h4>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        {materias.filter((m: any) => m.liga_nivel === notasAlumnoSel.nivel_liga).length === 0 ? (
-                                            <p className="text-xs text-gray-500 uppercase font-bold py-8 col-span-2 text-center">No hay materias de este nivel cargadas este mes.</p>
-                                        ) : materias.filter((m: any) => m.liga_nivel === notasAlumnoSel.nivel_liga).map((m: any) => {
+                                        {materiasCuatri.filter((m: any) => m.liga_nivel === notasAlumnoSel.nivel_liga).length === 0 ? (
+                                            <p className="text-xs text-gray-500 uppercase font-bold py-8 col-span-2 text-center">No hay materias de este nivel en este cuatrimestre.</p>
+                                        ) : materiasCuatri.filter((m: any) => m.liga_nivel === notasAlumnoSel.nivel_liga).map((m: any) => {
                                             const nota = notasDeAlumno.find((n: any) => n.key === m.key && n.cuatri === cuatriDe(mesDashboard, anioDashboard))
                                             return (
                                                 <div key={m.id} className="bg-[#111] border border-white/5 rounded-xl p-4 flex items-center justify-between gap-3">

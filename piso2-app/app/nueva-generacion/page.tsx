@@ -3,9 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { ChevronLeft, Sparkles, Send, Users, Clock, Target, GraduationCap, User as UserIcon, Phone, Lightbulb, Instagram } from 'lucide-react'
-import { Montserrat } from 'next/font/google'
-
-const montserrat = Montserrat({ subsets: ['latin'], weight: ['400', '700', '900'] })
+import { montserrat } from '@/app/fonts'
 
 // WhatsApp del estudio (recibe las solicitudes de Nueva Generación)
 const WHATSAPP_ESTUDIO = '5491155163773'

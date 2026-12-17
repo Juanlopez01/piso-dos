@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Instagram, Mail, Loader2, ArrowLeft, MapPin, CalendarDays, ArrowRight, Play } from 'lucide-react'
-import { Playfair_Display, Montserrat } from 'next/font/google'
+import { playfair as serif, montserrat as sans } from '@/app/fonts'
 import { getTalentosPublicosAction, getMarcasPublicasAction, getBusquedasActivasAction, getShowsPublicosAction, getObrasActivasAction, type TalentoPublico, type MarcaPublica, type BusquedaPublica, type ShowPublico, type ObraPublica } from '@/app/actions/talent'
 
 export const dynamic = 'force-dynamic'
@@ -15,9 +15,6 @@ export const metadata: Metadata = {
         type: 'website',
     },
 }
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
-const sans = Montserrat({ subsets: ['latin'], weight: ['300', '400', '500', '600'] })
 
 const IG = 'https://www.instagram.com/piso2multiespacio/'
 const MAIL = 'mailto:multiespaciopiso2@gmail.com'

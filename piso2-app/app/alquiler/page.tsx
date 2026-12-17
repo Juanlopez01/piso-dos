@@ -3,13 +3,8 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { ArrowRight, User as UserIcon, X, Menu } from 'lucide-react'
-import { Montserrat } from 'next/font/google'
 import Link from 'next/link'
-
-const montserrat = Montserrat({
-    subsets: ['latin'],
-    weight: ['400', '700', '900']
-})
+import { montserrat } from '@/app/fonts'
 
 export default function AlquileresPage() {
     const supabase = createClient()

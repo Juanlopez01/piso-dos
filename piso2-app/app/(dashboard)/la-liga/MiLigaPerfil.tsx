@@ -3,7 +3,7 @@
 // Perfil de La Liga 2027 del alumno LOGUEADO con la cuenta normal de 2M.
 // Estilo 2M (oscuro), dentro del dashboard (el sidebar ya tiene el logout).
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { type MiLiga27, generarMiPagoLiga27Action, urlPagoMiLiga27Action } from '@/app/actions/liga2027'
 import { GraduationCap, CalendarCheck, BookOpen, Gift, AlertTriangle, Lock, Loader2, History } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
@@ -220,6 +220,16 @@ export default function MiLigaPerfil({ data, academico }: { data: MiLiga27; acad
     const hay2026 = !!academico?.historial2026?.cuatris?.length
     const hay2027 = !!academico?.evaluaciones?.length
     const [tab, setTab] = useState(hay2026 && !hay2027 ? 'historial2026' : 'evaluaciones')
+    // `academico` llega async (después del primer render), así que el default de
+    // arriba casi siempre se evalúa con academico=undefined → arranca en 'evaluaciones'.
+    // Cuando llegan los datos, si el 2027 está vacío y hay notas 2026, movemos la
+    // pestaña al ciclo 2026 — una sola vez y sin pisar si la alumna ya tocó otra.
+    const defaultTabAplicado = useRef(false)
+    useEffect(() => {
+        if (defaultTabAplicado.current || !academico) return
+        defaultTabAplicado.current = true
+        if (hay2026 && !hay2027) setTab(t => t === 'evaluaciones' ? 'historial2026' : t)
+    }, [academico, hay2026, hay2027])
     const [pagando, setPagando] = useState<string | null>(null)
     const { perfil, inscripcion, pagos, bloqueado } = data
     const letra = inscripcion?.letra_actual || inscripcion?.promedio_letra || '—'

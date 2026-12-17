@@ -20,7 +20,7 @@ function SidebarContent() {
     const [unreadNotifs, setUnreadNotifs] = useState(0)
     const [consultasPend, setConsultasPend] = useState(0)
 
-    const { userRole, isBoxOpen, hasLigaAccess, hasCompaniaAccess, hasAdminFinanzas, hasAccesoCuraduria, hasLiga27, isLoading, userId } = useCash()
+    const { userRole, isBoxOpen, hasLigaAccess, hasCompaniaAccess, hasAdminFinanzas, hasAccesoCuraduria, hasEventosGestion, hasLiga27, isLoading, userId } = useCash()
 
     useEffect(() => {
         if (!isLoading && userId && userRole && userRole !== 'visitante') {
@@ -60,6 +60,8 @@ function SidebarContent() {
         if (item.name === 'Métricas' && hasAdminFinanzas) return true;
         // Permiso aditivo de curaduría: da Curaduría + Eventos + Cartelera a cualquier rol (ej. un profe como Chifle).
         if ((item.name === 'Curaduría' || item.name === 'Eventos' || item.name === 'Cartelera') && hasAccesoCuraduria) return true;
+        // Gestión de Eventos (sin Curaduría): da Eventos + Cartelera a cualquier rol (ej. una alumna a cargo de Eventos).
+        if ((item.name === 'Eventos' || item.name === 'Cartelera') && hasEventosGestion) return true;
 
         if ((userRole === 'alumno' || userRole === 'profesor') && item.name === 'Agenda') return false;
 

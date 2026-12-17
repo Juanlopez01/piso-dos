@@ -2,10 +2,7 @@
 
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
-import { Playfair_Display, Montserrat } from 'next/font/google'
-
-const serif = Playfair_Display({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
-const sans = Montserrat({ subsets: ['latin'], weight: ['300', '400', '500', '600'] })
+import { playfair as serif, montserrat as sans } from '@/app/fonts'
 
 const SECCIONES: { titulo: string; parrafos: string[] }[] = [
     {
