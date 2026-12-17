@@ -37,6 +37,7 @@ type Producto = {
     entrega_tipo?: 'creditos' | 'cuota_liga' | 'cuota_compania' | 'ninguna'
     compania_id?: string | null
     clase_id?: string | null
+    vencimiento_fijo?: string | null
 }
 
 // Categorías sugeridas para el módulo de ventas (spec punto 8)
@@ -186,6 +187,7 @@ export default function TiendaConfigPage() {
     const [formTipo, setFormTipo] = useState<'regular' | 'especial' | 'exclusivo'>('regular')
     const [formPaseReferencia, setFormPaseReferencia] = useState('')
     const [formClaseId, setFormClaseId] = useState('')
+    const [formVencimientoFijo, setFormVencimientoFijo] = useState('') // fecha fija de temporada (opcional)
     // Config Ventas Externas
     const [formCategoria, setFormCategoria] = useState('Clases Regulares')
     const [formVisibleTienda, setFormVisibleTienda] = useState(true)
@@ -216,6 +218,7 @@ export default function TiendaConfigPage() {
             setFormTipo(prod.tipo_clase === 'seminario' ? 'especial' : prod.tipo_clase || 'regular')
             setFormPaseReferencia(prod.pase_referencia || '')
             setFormClaseId(prod.clase_id || '')
+            setFormVencimientoFijo(prod.vencimiento_fijo || '')
             setFormCategoria(prod.categoria || 'Clases Regulares')
             setFormVisibleTienda(prod.visible_tienda ?? true)
             setFormVisibleVendedor(prod.visible_vendedor ?? false)
@@ -234,6 +237,7 @@ export default function TiendaConfigPage() {
             setFormTipo('regular')
             setFormPaseReferencia('')
             setFormClaseId('')
+            setFormVencimientoFijo('')
             setFormCategoria('Clases Regulares')
             setFormVisibleTienda(true)
             setFormVisibleVendedor(false)
@@ -283,6 +287,8 @@ export default function TiendaConfigPage() {
             pase_referencia: formTipo === 'exclusivo' ? formPaseReferencia : null,
             // Vínculo clase especial → clase de la agenda (auto-inscribir al comprar)
             clase_id: formTipo === 'especial' ? (formClaseId || null) : null,
+            // Vencimiento fijo de temporada (ej: verano hasta 28/02). Vacío = vigencia normal.
+            vencimiento_fijo: formVencimientoFijo.trim() === '' ? null : formVencimientoFijo,
             // Config Ventas Externas
             categoria: formCategoria,
             visible_tienda: formVisibleTienda,
@@ -704,6 +710,13 @@ export default function TiendaConfigPage() {
                                 <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Cupo (opcional)</label>
                                 <input type="number" min={0} placeholder="Sin límite" value={formCupo} onChange={e => setFormCupo(e.target.value)} className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white font-bold outline-none focus:border-[#D4E655] transition-colors" />
                                 <p className="text-[9px] text-gray-500 italic pl-1">Si lo completás, la Tienda deja de venderlo al llegar a ese número (para inscripciones por cuenta propia). Vacío = sin límite. La recep igual puede cargar a mano.</p>
+                            </div>
+
+                            {/* Vencimiento fijo (temporada, ej: verano) */}
+                            <div className="space-y-2">
+                                <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Vence fijo (opcional)</label>
+                                <input type="date" value={formVencimientoFijo} onChange={e => setFormVencimientoFijo(e.target.value)} className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white font-bold outline-none focus:border-[#D4E655] transition-colors" />
+                                <p className="text-[9px] text-gray-500 italic pl-1">Para packs de temporada (ej: verano). Si ponés una fecha, todos los packs que se vendan de este producto vencen ese día, sin importar cuándo empiecen. Vacío = vigencia normal (30 días desde la 1ª clase, tope 60).</p>
                             </div>
 
                             {/* ── CONFIG VENTAS EXTERNAS ─────────────────────── */}
