@@ -513,6 +513,74 @@ export async function ampliarPackAction(packId: string, nuevoProductoId: string,
     }
 }
 
+// Cambia (CORRIGE) un pack comprado por error a OTRO producto cualquiera —otro tipo,
+// más chico o más grande—, SIN cobrar ni devolver nada: la plata ya abonada
+// (monto_abonado) se mantiene como reserva del pack nuevo. Pensado para "compró el
+// pack equivocado". Solo para packs SIN usar (créditos intactos), para no romper la
+// cuenta de créditos ya consumidos. No toca la caja (la plata no se mueve): solo
+// cambia a qué producto corresponde el pack.
+export async function cambiarPackAction(packId: string, nuevoProductoId: string) {
+    const supabase = await createClient()
+    const admin = getAdminClient()
+    try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session?.user) throw new Error('No autorizado')
+
+        const { data: pack } = await admin.from('alumno_packs').select('*').eq('id', packId).single()
+        if (!pack) throw new Error('No se encontró el pack')
+        if (pack.estado !== 'activo') throw new Error('Solo se puede cambiar un pack activo')
+        if (Number(pack.creditos_restantes) !== Number(pack.cantidad_inicial))
+            throw new Error('Este pack ya tiene clases usadas; no se puede cambiar. Para ese caso usá "Ampliar pack" o contactá al administrador.')
+
+        const { data: prod } = await admin.from('productos')
+            .select('id, nombre, tipo_clase, creditos, precio, pase_referencia')
+            .eq('id', nuevoProductoId).single()
+        if (!prod) throw new Error('No se encontró el producto destino')
+        if (prod.id === pack.producto_id) throw new Error('Es el mismo pack que ya tiene cargado')
+
+        const usuarioId = pack.user_id
+
+        // 1) Si el pack ACTUAL era exclusivo, descontar los pases que haya cargado
+        //    (clampeado a 0: si fue una reserva sin pases cargados, no hace nada).
+        if (pack.tipo_clase === 'exclusivo' && pack.producto_id) {
+            const { data: prodViejo } = await admin.from('productos').select('pase_referencia').eq('id', pack.producto_id).maybeSingle()
+            const ref = prodViejo?.pase_referencia
+            if (ref) {
+                const { data: pe } = await admin.from('pases_exclusivos').select('id, cantidad').eq('usuario_id', usuarioId).eq('pase_referencia', ref).maybeSingle()
+                if (pe) {
+                    const nueva = Math.max(0, Number(pe.cantidad) - Number(pack.cantidad_inicial))
+                    await admin.from('pases_exclusivos').update({ cantidad: nueva }).eq('id', pe.id)
+                }
+            }
+        }
+
+        // 2) Transformar el pack al producto nuevo. monto_abonado (la reserva) y estado
+        //    quedan igual; la deuda se recalcula sola (precio_total - monto_abonado).
+        const { error: eUp } = await admin.from('alumno_packs').update({
+            producto_id: prod.id,
+            tipo_clase: prod.tipo_clase,
+            cantidad_inicial: Number(prod.creditos),
+            creditos_restantes: Number(prod.creditos),
+            precio_total: Number(prod.precio),
+        }).eq('id', packId)
+        if (eUp) throw new Error('Error al actualizar el pack')
+
+        // 3) Si el pack NUEVO es exclusivo, cargar sus pases (igual que una venta normal).
+        if (prod.tipo_clase === 'exclusivo' && prod.pase_referencia) {
+            await admin.rpc('cargar_pase_exclusivo_manual', {
+                p_usuario_id: usuarioId, p_referencia: prod.pase_referencia, p_cantidad: Number(prod.creditos)
+            })
+        }
+
+        // 4) Reconciliar los contadores regular/especial del perfil desde los packs.
+        await sincronizarCreditosDePacks(admin, usuarioId)
+        revalidatePath('/usuarios')
+        return { success: true }
+    } catch (error: any) {
+        return { success: false, error: error.message }
+    }
+}
+
 export async function cobrarLigaAction(usuarioId: string, monto: number, metodoPago: string, mes?: number, anio?: number) {
     const supabase = await createClient()
     try {
