@@ -43,7 +43,7 @@ export const fetcherLiga = async (uid: string, paramMes: number, paramAnio: numb
     inicioDelDia.setHours(0, 0, 0, 0);
     const hoyIso = inicioDelDia.toISOString();
 
-    const cuatrimestreActual = '2026-1'
+    const cuatrimestreActual = cuatriDe(paramMes, paramAnio)
     const mesActual = paramMes
     const anioActual = paramAnio
 
@@ -65,6 +65,26 @@ export const fetcherLiga = async (uid: string, paramMes: number, paramAnio: numb
     else if (!isStaff) queryClases = queryClases.eq('liga_nivel', nivelAlumno)
 
     const { data: dataClases } = await queryClases
+
+    // Para staff: cargar materias del cuatrimestre completo (no solo el mes),
+    // así la pestaña Notas muestra todas las disciplinas aunque el mes actual
+    // no tenga clases.
+    let dataClasesCuatri: any[] | null = null
+    if (isStaff) {
+        const mesCuatriInicio = numCuatri(cuatrimestreActual) === 1 ? 1 : 8
+        const mesCuatriFin = numCuatri(cuatrimestreActual) === 1 ? 7 : 12
+        const inicioCuatri = new Date(anioActual, mesCuatriInicio - 1, 1).toISOString()
+        const finCuatri = new Date(anioActual, mesCuatriFin, 0, 23, 59, 59, 999).toISOString()
+        const { data } = await supabase
+            .from('clases')
+            .select(`id, nombre, inicio, fin, imagen_url, liga_nivel, profesor_id, profesor:profiles!clases_profesor_id_fkey(nombre_completo), sala:salas(nombre, sede:sedes(nombre))`)
+            .eq('es_la_liga', true)
+            .gte('inicio', inicioCuatri)
+            .lte('inicio', finCuatri)
+            .neq('estado', 'cancelada')
+            .order('inicio', { ascending: true })
+        dataClasesCuatri = data
+    }
 
     let statsAsistencia: Record<string, Estadisticas> = {}
     let misInscripciones: any[] = []
@@ -197,8 +217,9 @@ export const fetcherLiga = async (uid: string, paramMes: number, paramAnio: numb
     const normKey = (nombre: string, nivel: any) => `${(nombre || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()}_N${nivel || 1}`
 
     const disciplinasMap: Record<string, any> = {}
-    if (dataClases) {
-        dataClases.forEach((clase: any) => {
+    const clasesParaDisciplinas = isStaff && dataClasesCuatri ? dataClasesCuatri : dataClases
+    if (clasesParaDisciplinas) {
+        clasesParaDisciplinas.forEach((clase: any) => {
             const keyAgrupacion = normKey(clase.nombre, clase.liga_nivel);
 
             if (!disciplinasMap[keyAgrupacion]) {
