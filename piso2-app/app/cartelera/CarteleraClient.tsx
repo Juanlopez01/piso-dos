@@ -53,9 +53,12 @@ export default function CarteleraClient({ gruposIniciales }: { gruposIniciales: 
     }, [])
 
     // Link compartido ?c=nombre&p=profe → abre la clase directamente.
+    // ?q=texto → pre-llena el buscador (ej: /cartelera?q=verano).
     useEffect(() => {
         if (!grupos.length) return
         const sp = new URLSearchParams(window.location.search)
+        const q = sp.get('q')
+        if (q) setTexto(q)
         const c = sp.get('c'); if (!c) return
         const p = sp.get('p') || ''
         const match = grupos.find(g => norm(g.nombre) === norm(c) && (!p || norm(g.profesor).includes(norm(p)))) || grupos.find(g => norm(g.nombre) === norm(c))

@@ -205,7 +205,7 @@ export default function LandingClient({ carteleraIniciales, ligaLanzamiento }: {
       {/* --- VERANO SIN PAUSA --- */}
       <section className="pb-20 px-6">
         <div className="max-w-5xl mx-auto">
-          <Link href="/cartelera" className="group block bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-10 md:p-16 transition-all duration-300">
+          <Link href="/cartelera?q=verano" className="group block bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-10 md:p-16 transition-all duration-300">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
               <div>
                 <div className="flex items-center gap-2 mb-4">
