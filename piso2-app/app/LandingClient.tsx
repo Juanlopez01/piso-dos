@@ -202,22 +202,22 @@ export default function LandingClient({ carteleraIniciales, ligaLanzamiento }: {
         </section>
       )}
 
-      {/* --- VERANO SIN PAUSA (próximamente · deja tu contacto) --- */}
+      {/* --- VERANO SIN PAUSA --- */}
       <section className="pb-20 px-6">
         <div className="max-w-5xl mx-auto">
-          <Link href="/verano" className="group block bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-10 md:p-16 transition-all duration-300">
+          <Link href="/cartelera" className="group block bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-10 md:p-16 transition-all duration-300">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
               <div>
                 <div className="flex items-center gap-2 mb-4">
                   <span className="text-lg leading-none">☀️</span>
-                  <span className="text-[#D4E655] font-bold text-[10px] tracking-[0.4em] uppercase">Próximamente · Verano</span>
+                  <span className="text-[#D4E655] font-bold text-[10px] tracking-[0.4em] uppercase">Verano 2027</span>
                 </div>
                 <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-[0.95] mb-3"><span className="italic lowercase text-[#D4E655]">Verano</span> Sin Pausa</h2>
-                <p className="text-gray-400 text-sm md:text-base max-w-lg leading-relaxed font-medium">Del 11 de enero al 26 de febrero · 7 semanas. Clases, intensivos y experiencias. Dejanos tu contacto y te avisamos apenas abra.</p>
+                <p className="text-gray-400 text-sm md:text-base max-w-lg leading-relaxed font-medium">Del 11 de enero al 26 de febrero · 7 semanas. Clases, intensivos y experiencias.</p>
               </div>
               <div className="shrink-0">
                 <span className="inline-flex items-center gap-3 bg-[#D4E655] text-black font-black uppercase px-8 py-4 text-xs tracking-[0.2em] rounded-xl group-hover:bg-white transition-colors">
-                  Quiero que me avisen <ArrowRight size={16} />
+                  Comprar mis clases <ArrowRight size={16} />
                 </span>
               </div>
             </div>
