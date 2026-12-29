@@ -286,7 +286,7 @@ export default function TiendaConfigPage() {
             tipo_clase: formTipo === 'especial' ? 'seminario' : formTipo,
             pase_referencia: formTipo === 'exclusivo' ? formPaseReferencia : null,
             // Vínculo clase especial → clase de la agenda (auto-inscribir al comprar)
-            clase_id: formTipo === 'especial' ? (formClaseId || null) : null,
+            clase_id: (formTipo === 'especial' || formTipo === 'regular') ? (formClaseId || null) : null,
             // Vencimiento fijo de temporada (ej: verano hasta 28/02). Vacío = vigencia normal.
             vencimiento_fijo: formVencimientoFijo.trim() === '' ? null : formVencimientoFijo,
             // Config Ventas Externas
@@ -666,7 +666,7 @@ export default function TiendaConfigPage() {
                                 </div>
                             )}
 
-                            {formTipo === 'especial' && (
+                            {(formTipo === 'especial' || formTipo === 'regular') && (
                                 <div className="space-y-2 mt-4 p-3 bg-purple-500/10 border border-purple-500/20 rounded-xl animate-in fade-in">
                                     <label className="text-[10px] uppercase font-bold text-purple-300 tracking-widest pl-1 flex items-center gap-1">
                                         <Star size={12} /> Clase vinculada (auto-inscribir)
