@@ -209,18 +209,12 @@ async function estaPausado(subId: string | null): Promise<boolean> {
     } catch { return false }
 }
 
-// Bot desactivado globalmente — devuelve respuesta vacía para que ManyChat no mande nada.
-const BOT_DESACTIVADO = true
-
 async function manejar(req: NextRequest, body: any) {
     if (!process.env.ASISTENTE_API_TOKEN) {
         return NextResponse.json({ ok: false, error: 'API no configurada (falta ASISTENTE_API_TOKEN).' }, { status: 500 })
     }
     if (!tokenValido(req, body?.token)) {
         return NextResponse.json({ ok: false, error: 'No autorizado.' }, { status: 401 })
-    }
-    if (BOT_DESACTIVADO) {
-        return NextResponse.json({ ok: true, respuesta: '', derivar: false, desactivado: true })
     }
     const pregunta = extraerPregunta(body, req)
     const subId = body?.subscriber_id?.toString() || body?.contacto_id?.toString() || null
