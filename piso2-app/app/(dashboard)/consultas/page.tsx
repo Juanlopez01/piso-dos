@@ -11,6 +11,7 @@ import {
     getConocimientoAction, guardarConocimientoAction, toggleConocimientoAction, eliminarConocimientoAction,
     probarAsistenteAction, pausarBotAction, reactivarBotAction,
     sugerirRespuestaAction, responderImagenAction,
+    getBotGlobalAction, setBotGlobalAction,
 } from '@/app/actions/consultas'
 import FichaAlumno from './FichaAlumno'
 import CrmPanel, { CrmFinalizarModal } from './CrmPanel'
@@ -49,6 +50,21 @@ type Conocimiento = { id: string; tipo: 'info' | 'no_responder' | 'respuesta'; t
 
 export default function ConsultasPage() {
     const [tab, setTab] = useState<Tab>('bandeja')
+
+    // Apagado global del bot (kill-switch). null = todavía cargando el estado.
+    const [botActivo, setBotActivo] = useState<boolean | null>(null)
+    const [togglingBot, setTogglingBot] = useState(false)
+    useEffect(() => { void (async () => { const r = await getBotGlobalAction(); if (r.ok) setBotActivo(r.activo) })() }, [])
+    const toggleBotGlobal = async () => {
+        if (botActivo === null) return
+        const prender = !botActivo
+        if (!prender && !confirm('¿Apagar el asistente para TODOS los contactos? Los mensajes que lleguen se guardan en la bandeja para responder a mano.')) return
+        setTogglingBot(true)
+        const r = await setBotGlobalAction(prender)
+        if (r.ok) { setBotActivo(prender); toast.success(prender ? 'Bot encendido' : 'Bot apagado para todos') }
+        else toast.error((r as any).error || 'Error')
+        setTogglingBot(false)
+    }
 
     // Filtros compartidos (canal + búsqueda)
     const [canal, setCanal] = useState<'todos' | CanalId>('todos')
@@ -321,12 +337,30 @@ export default function ConsultasPage() {
         <div className="p-4 md:p-8 min-h-screen bg-[#050505] text-white pb-24">
             <Toaster position="top-center" richColors theme="dark" />
 
-            <div className="mb-6">
-                <h1 className="text-3xl font-black uppercase tracking-tighter flex items-center gap-2">
-                    <MessageCircle className="text-[#D4E655]" size={26} /> Consultas
-                </h1>
-                <p className="text-[#D4E655] font-bold text-xs uppercase tracking-widest mt-1">Asistente virtual · CRM</p>
+            <div className="mb-6 flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                    <h1 className="text-3xl font-black uppercase tracking-tighter flex items-center gap-2">
+                        <MessageCircle className="text-[#D4E655]" size={26} /> Consultas
+                    </h1>
+                    <p className="text-[#D4E655] font-bold text-xs uppercase tracking-widest mt-1">Asistente virtual · CRM</p>
+                </div>
+                {/* Kill-switch global del bot */}
+                <button
+                    onClick={toggleBotGlobal}
+                    disabled={botActivo === null || togglingBot}
+                    title={botActivo ? 'El bot está respondiendo. Tocá para apagarlo para todos.' : 'El bot está apagado. Tocá para encenderlo.'}
+                    className={`shrink-0 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide border flex items-center gap-2 transition-colors disabled:opacity-50 ${botActivo === false ? 'bg-red-500/15 text-red-300 border-red-500/40 hover:bg-red-500/25' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'}`}>
+                    {togglingBot ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}
+                    {botActivo === null ? 'Bot…' : botActivo ? 'Bot encendido' : 'Bot apagado'}
+                </button>
             </div>
+
+            {botActivo === false && (
+                <div className="mb-5 rounded-2xl border border-red-500/30 bg-red-500/[0.06] px-4 py-3 text-sm text-red-200 flex items-center gap-2">
+                    <PauseCircle size={16} className="shrink-0" />
+                    El asistente está <b>apagado para todos</b>. Los mensajes que lleguen caen en esta bandeja para responder a mano. Encendelo con el botón de arriba cuando quieras.
+                </div>
+            )}
 
             <div className="flex flex-wrap gap-2 mb-6">
                 <TabBtn id="resumen" icon={BarChart3} label="Resumen" />

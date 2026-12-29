@@ -326,6 +326,40 @@ export async function reactivarBotAction(subscriberId: string) {
     return { ok: true }
 }
 
+// ─── Apagado GLOBAL del bot (kill-switch) ────────────────────────────────────
+// Se guarda como fila centinela en asistente_pausa (id reservado). Mientras esté
+// vigente, el endpoint /api/asistente no responde a nadie; los mensajes que llegan
+// igual se guardan y aparecen en la bandeja para que respondan a mano.
+const GLOBAL_OFF_ID = '__GLOBAL_OFF__'
+
+export async function getBotGlobalAction(): Promise<{ ok: boolean; activo: boolean }> {
+    const perm = await requireStaff()
+    if (!perm.ok) return { ok: false, activo: true }
+    const admin = getAdminClient()
+    const { data } = await admin.from('asistente_pausa')
+        .select('pausado_hasta').eq('subscriber_id', GLOBAL_OFF_ID).maybeSingle()
+    const apagado = !!(data?.pausado_hasta && new Date(data.pausado_hasta).getTime() > Date.now())
+    return { ok: true, activo: !apagado }
+}
+
+export async function setBotGlobalAction(activo: boolean): Promise<{ ok: boolean; error?: string }> {
+    const perm = await requireStaff()
+    if (!perm.ok) return { ok: false, error: perm.error }
+    const admin = getAdminClient()
+    if (activo) {
+        await admin.from('asistente_pausa').delete().eq('subscriber_id', GLOBAL_OFF_ID)
+    } else {
+        // Apagado "indefinido" (1 año). Se revierte al toque con el mismo toggle.
+        const { error } = await admin.from('asistente_pausa').upsert({
+            subscriber_id: GLOBAL_OFF_ID,
+            pausado_hasta: new Date(Date.now() + 365 * 24 * 3600_000).toISOString(),
+            updated_at: new Date().toISOString(),
+        }, { onConflict: 'subscriber_id' })
+        if (error) return { ok: false, error: error.message }
+    }
+    return { ok: true }
+}
+
 export async function marcarResueltaAction(consultaId: string, resuelta = true) {
     const perm = await requireStaff()
     if (!perm.ok) return { ok: false, error: perm.error }

@@ -184,6 +184,20 @@ async function clasificarLeadBot(subId: string, canal: string, body: any) {
     }
 }
 
+// Apagado GLOBAL del bot (kill-switch): se guarda como una fila centinela en
+// asistente_pausa con este id reservado. Si está presente y vigente, el bot no
+// responde a NADIE (lo prende/apaga recep desde Consultas). No hace falta tabla
+// ni env nuevos.
+const GLOBAL_OFF_ID = '__GLOBAL_OFF__'
+async function botApagadoGlobal(): Promise<boolean> {
+    try {
+        const admin = getAdminClient()
+        const { data } = await admin.from('asistente_pausa')
+            .select('pausado_hasta').eq('subscriber_id', GLOBAL_OFF_ID).maybeSingle()
+        return !!(data?.pausado_hasta && new Date(data.pausado_hasta).getTime() > Date.now())
+    } catch { return false }
+}
+
 // Hand-off: ¿el bot está en pausa para este contacto? (la recep respondió hace poco)
 async function estaPausado(subId: string | null): Promise<boolean> {
     if (!subId) return false
@@ -212,17 +226,18 @@ async function manejar(req: NextRequest, body: any) {
     const subId = body?.subscriber_id?.toString() || body?.contacto_id?.toString() || null
     const canal = (body?.canal || 'instagram').toString()
     try {
-        // HAND-OFF: si la recep tomó la conversación (respondió hace poco), el bot
-        // NO contesta. Pero el mensaje que manda el cliente TIENE que llegarle a la
-        // recep para que pueda responder: lo sumamos al hilo de la consulta y la
-        // reabrimos/notificamos en la bandeja (si no, quedaba solo en el historial y
-        // recep nunca lo veía). Devolvemos respuesta vacía (ManyChat no envía nada).
-        if (await estaPausado(subId)) {
+        // APAGADO GLOBAL o HAND-OFF por contacto: el bot NO contesta. Pero el mensaje
+        // del cliente TIENE que llegarle a la recep para que pueda responder: lo
+        // sumamos al hilo de la consulta y la reabrimos/notificamos en la bandeja (si
+        // no, quedaba solo en el historial y recep nunca lo veía). Devolvemos respuesta
+        // vacía (ManyChat no envía nada).
+        const apagadoGlobal = await botApagadoGlobal()
+        if (apagadoGlobal || await estaPausado(subId)) {
             if (subId) {
                 await logInteraccion(subId, canal, pregunta, '')
                 if (pregunta.trim()) await capturarConsulta(body, pregunta, subId, canal)
             }
-            return NextResponse.json({ ok: true, respuesta: '', derivar: false, pausado: true })
+            return NextResponse.json({ ok: true, respuesta: '', derivar: false, pausado: true, apagado: apagadoGlobal })
         }
         // Contexto: turnos previos de este contacto (memoria de conversación).
         const historial = subId ? await getHistorial(subId) : []
