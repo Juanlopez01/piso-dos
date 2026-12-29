@@ -5,6 +5,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { crearAlumnoDesdeRecepcionAction } from './usuarios'
 import { sincronizarCreditosDePacks } from './_creditos'
+import { assertCupoPackDisponible } from './_cupo-pack'
 
 // 🚀 CLIENTE DIOS: Bypassea los escudos de seguridad (RLS)
 const getAdminClient = () => {
@@ -412,6 +413,7 @@ export async function procesarInscripcionAction(payload: any) {
             else if (payload.p_tipo_operacion === 'pack') {
                 modalidadInsc = 'Pase Exclusivo (Pack)';
                 if (!payload.p_user_id || !productoIdLimpio) throw new Error('Faltan datos del pack.');
+                await assertCupoPackDisponible(supabaseAdmin, productoIdLimpio)
 
                 const { data: prod } = await supabaseAdmin.from('productos').select('creditos, vencimiento_fijo').eq('id', productoIdLimpio).single();
                 const creditosDelPack = prod ? prod.creditos : 0;
@@ -520,6 +522,7 @@ export async function procesarInscripcionAction(payload: any) {
             else if (payload.p_tipo_operacion === 'pack') {
                 modalidadInsc = 'Pack';
                 if (!payload.p_user_id || !productoIdLimpio) throw new Error('Faltan datos del pack.');
+                await assertCupoPackDisponible(supabaseAdmin, productoIdLimpio)
 
                 const { data: prod } = await supabaseAdmin.from('productos').select('creditos, tipo_clase, vencimiento_fijo').eq('id', productoIdLimpio).single();
                 const creditosDelPack = prod ? prod.creditos : 0;
@@ -793,6 +796,80 @@ export async function saldarDeudaInscripcionAction(inscripcionId: string) {
         return { success: true }
     } catch (error: any) {
         return { success: false, error: error.message }
+    }
+}
+
+// ─── Parte 3: alumnos con un pack anclado a ESTA clase, aún sin anotar ────────
+// Cuando un pack está vinculado a una clase (producto.clase_id) pero sus créditos
+// NO alcanzan para todas las fechas del dictado (ej: serie de 2 clases, pack de 1
+// crédito), la auto-inscripción no corre y recep decide a mano. Esta acción trae
+// a los que compraron ese pack y todavía no están en esta clase, para mostrarlos
+// PRIMERO en el buscador de inscribir. No bloquea nada: es solo prioridad visual.
+export async function getAlumnosConPackDeClaseAction(claseId: string): Promise<{
+    ok: boolean
+    alumnos: { user_id: string; nombre: string; email: string | null; pack_id: string; pack_nombre: string; creditos_restantes: number }[]
+}> {
+    try {
+        const admin = getAdminClient()
+        if (!claseId) return { ok: true, alumnos: [] }
+
+        // 1) El "dictado" de esta clase: misma serie, o mismo nombre+profe en el mes.
+        const { data: clase } = await admin.from('clases')
+            .select('id, serie_id, nombre, profesor_id, inicio').eq('id', claseId).single()
+        if (!clase) return { ok: true, alumnos: [] }
+
+        const f = new Date(clase.inicio)
+        const ini = new Date(f.getFullYear(), f.getMonth(), 1).toISOString()
+        const fin = new Date(f.getFullYear(), f.getMonth() + 1, 0, 23, 59, 59).toISOString()
+        let q = admin.from('clases').select('id').neq('cancelada', true).gte('inicio', ini).lte('inicio', fin)
+        if (clase.serie_id) q = q.eq('serie_id', clase.serie_id)
+        else { q = q.eq('nombre', clase.nombre); if (clase.profesor_id) q = q.eq('profesor_id', clase.profesor_id) }
+        const { data: clasesDictado } = await q
+        const idsDictado = (clasesDictado || []).map((c: any) => c.id)
+        if (!idsDictado.length) return { ok: true, alumnos: [] }
+
+        // 2) Productos anclados a alguna clase del dictado.
+        const { data: prods } = await admin.from('productos').select('id, nombre').in('clase_id', idsDictado)
+        const prodIds = (prods || []).map((p: any) => p.id)
+        if (!prodIds.length) return { ok: true, alumnos: [] }
+        const prodNombre = new Map((prods || []).map((p: any) => [p.id, p.nombre]))
+
+        // 3) Packs activos de esos productos con crédito disponible.
+        const { data: packs } = await admin.from('alumno_packs')
+            .select('id, user_id, producto_id, creditos_restantes, estado')
+            .in('producto_id', prodIds).eq('estado', 'activo').gt('creditos_restantes', 0)
+        if (!packs?.length) return { ok: true, alumnos: [] }
+
+        // 4) Sacar a los que YA están anotados en esta clase.
+        const userIds = [...new Set(packs.map((p: any) => p.user_id).filter(Boolean))]
+        const { data: yaInsc } = await admin.from('inscripciones')
+            .select('user_id').eq('clase_id', claseId).in('user_id', userIds)
+        const anotados = new Set((yaInsc || []).map((i: any) => i.user_id))
+
+        // 5) Perfiles.
+        const { data: perfiles } = await admin.from('profiles')
+            .select('id, nombre, apellido, nombre_completo, email').in('id', userIds)
+        const pm = new Map((perfiles || []).map((p: any) => [p.id, p]))
+
+        const vistos = new Set<string>()
+        const alumnos = packs
+            .filter((p: any) => p.user_id && !anotados.has(p.user_id))
+            .filter((p: any) => { if (vistos.has(p.user_id)) return false; vistos.add(p.user_id); return true })
+            .map((p: any) => {
+                const u = pm.get(p.user_id) || {}
+                return {
+                    user_id: p.user_id,
+                    nombre: u.nombre_completo || [u.nombre, u.apellido].filter(Boolean).join(' ') || 'Alumno',
+                    email: u.email || null,
+                    pack_id: p.id,
+                    pack_nombre: prodNombre.get(p.producto_id) || 'Pack',
+                    creditos_restantes: Number(p.creditos_restantes) || 0,
+                }
+            })
+        return { ok: true, alumnos }
+    } catch (e: any) {
+        console.error('getAlumnosConPackDeClaseAction:', e?.message)
+        return { ok: true, alumnos: [] }
     }
 }
 

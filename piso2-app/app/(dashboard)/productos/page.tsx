@@ -707,9 +707,9 @@ export default function TiendaConfigPage() {
 
                             {/* Cupo (opcional) — frena la venta por la Tienda al llegar al tope */}
                             <div className="space-y-2">
-                                <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Cupo (opcional)</label>
+                                <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Cupo de ventas (opcional)</label>
                                 <input type="number" min={0} placeholder="Sin límite" value={formCupo} onChange={e => setFormCupo(e.target.value)} className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white font-bold outline-none focus:border-[#D4E655] transition-colors" />
-                                <p className="text-[9px] text-gray-500 italic pl-1">Si lo completás, la Tienda deja de venderlo al llegar a ese número (para inscripciones por cuenta propia). Vacío = sin límite. La recep igual puede cargar a mano.</p>
+                                <p className="text-[9px] text-gray-500 italic pl-1">Tope de ventas del pack (lo hace finito). Al llegar a ese número se agota y <b className="text-gray-400">no se puede vender más, ni por la Tienda ni a mano en recepción</b>. Vacío = sin límite.</p>
                             </div>
 
                             {/* Vencimiento fijo (temporada, ej: verano) */}

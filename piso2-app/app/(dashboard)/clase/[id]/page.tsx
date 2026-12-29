@@ -34,7 +34,8 @@ import {
     getPacksConvertiblesAction,
     convertirAsistenteAPackAction,
     saldarDeudaInscripcionAction,
-    checkAlumnoPackActivoAction
+    checkAlumnoPackActivoAction,
+    getAlumnosConPackDeClaseAction
 } from '@/app/actions/inscripciones'
 
 import { toggleMiembroCompaniaAction, getPlanesCompaniaAction, asignarPlanMiembroAction } from '@/app/actions/companias'
@@ -179,6 +180,8 @@ export default function ClaseDetallePage() {
 
     const [busquedaAlumno, setBusquedaAlumno] = useState('')
     const [resultadosBusqueda, setResultadosBusqueda] = useState<any[]>([])
+    // Parte 3: alumnos con un pack anclado a esta clase, aún sin anotar (prioridad visual).
+    const [conPack, setConPack] = useState<{ user_id: string; nombre: string; email: string | null; pack_id: string; pack_nombre: string; creditos_restantes: number }[]>([])
     const [buscando, setBuscando] = useState(false)
     const [alumnoSeleccionado, setAlumnoSeleccionado] = useState<any | null>(null)
     const [isGuestOpen, setIsGuestOpen] = useState(false)
@@ -420,6 +423,21 @@ export default function ClaseDetallePage() {
         }
         const t = setTimeout(buscar, 400); return () => clearTimeout(t)
     }, [busquedaAlumno, supabase])
+
+    // Carga/recarga la lista de "tienen este pack" (se actualiza al anotar a alguien).
+    useEffect(() => {
+        if (!params.id) return
+        let vivo = true
+        getAlumnosConPackDeClaseAction(params.id as string).then(r => { if (vivo && r.ok) setConPack(r.alumnos) })
+        return () => { vivo = false }
+    }, [params.id, inscripciones.length])
+
+    // Selecciona un alumno de la lista de pack-holders para anotarlo (usa su crédito).
+    const seleccionarConPack = (a: { user_id: string; nombre: string; email: string | null; creditos_restantes: number }) => {
+        setAlumnoSeleccionado({ id: a.user_id, nombre_completo: a.nombre, email: a.email, creditosActivos: a.creditos_restantes })
+        setBusquedaAlumno(''); setResultadosBusqueda([])
+        updateGuestForm({ tipo: 'usar_credito' })
+    }
 
     const handleAddGuest = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -859,6 +877,27 @@ export default function ClaseDetallePage() {
                     <div className="bg-[#09090b] border border-white/10 w-full max-w-lg rounded-3xl p-6 overflow-y-auto max-h-[90vh]" onClick={e => e.stopPropagation()}>
                         <div className="flex justify-between mb-6"><h3 className="text-2xl font-black uppercase text-white">Inscripción</h3><button onClick={() => setIsGuestOpen(false)}><X size={24} /></button></div>
                         <form onSubmit={handleAddGuest} className="space-y-5">
+
+                            {!alumnoSeleccionado && conPack.length > 0 && (
+                                <div className="mb-3 rounded-xl border border-[#D4E655]/30 bg-[#D4E655]/[0.06] p-3">
+                                    <p className="text-[10px] font-black text-[#D4E655] uppercase tracking-widest mb-2">
+                                        Tienen este pack · anotá con un toque
+                                    </p>
+                                    <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                                        {conPack.map(a => (
+                                            <button type="button" key={a.user_id} onClick={() => seleccionarConPack(a)}
+                                                className="w-full text-left flex items-center justify-between gap-2 p-2.5 rounded-lg bg-black/30 border border-white/5 hover:border-[#D4E655]/50 hover:bg-[#D4E655]/10 transition-colors">
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-bold text-white uppercase truncate">{a.nombre}</p>
+                                                    <p className="text-[9px] text-gray-500 truncate">{a.pack_nombre}</p>
+                                                </div>
+                                                <span className="shrink-0 text-[9px] font-black px-2 py-1 rounded bg-[#D4E655] text-black">{a.creditos_restantes} disp.</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <p className="text-[9px] text-gray-500 italic mt-2">Compraron un pack vinculado a esta clase y todavía no están anotados. Igual podés buscar a cualquier otro abajo.</p>
+                                </div>
+                            )}
 
                             {!alumnoSeleccionado ? (
                                 <div className="relative">

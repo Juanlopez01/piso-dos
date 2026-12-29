@@ -6,6 +6,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { v4 as uuidv4 } from 'uuid'
 import { revalidatePath } from 'next/cache'
 import { autoInscribirEspecial } from '@/app/actions/_auto-inscribir-especial'
+import { assertCupoPackDisponible } from '@/app/actions/_cupo-pack'
 import { sincronizarCreditosDePacks } from '@/app/actions/_creditos'
 
 // 🚀 CLIENTE DIOS: Para operaciones que requieren bypass de RLS
@@ -307,6 +308,8 @@ export async function asignarPackAction(
 
         // 1. Limpieza de datos
         const productoIdLimpio = (productoId && productoId.trim() !== '') ? productoId : null;
+        // Cupo de ventas: si el pack es finito y ya se agotó, no se vende (ni acá ni en la Tienda).
+        await assertCupoPackDisponible(supabaseAdmin, productoIdLimpio)
         const { data: perfilAlumno } = await supabaseAdmin.from('profiles').select('nombre, apellido, nombre_completo, creditos_regulares, creditos_especiales').eq('id', usuarioId).single()
         const nombreAlumno = getNombreSeguro(perfilAlumno);
 
