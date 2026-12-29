@@ -97,7 +97,8 @@ function MobileNavContent() {
         if (userRole === 'visitante') return ['Inicio', 'Explorar'].includes(item.name)
 
         if (userRole === 'profesor') {
-            return ['Inicio', 'Mis Clases', 'Mis Pagos', 'Compañías', 'La Liga', 'Notificaciones', 'Mi Perfil', 'Sumate a Talent'].includes(item.name)
+            // Doble función: su panel de profe + comprar créditos (Tienda) y reservar como alumno (Explorar).
+            return ['Inicio', 'Explorar', 'Tienda', 'Mis Clases', 'Mis Pagos', 'Compañías', 'La Liga', 'Notificaciones', 'Mi Perfil', 'Sumate a Talent'].includes(item.name)
         }
 
         if (userRole === 'recepcion') {

@@ -70,7 +70,9 @@ function SidebarContent() {
         if (userRole === 'visitante') return ['Inicio', 'Explorar'].includes(item.name)
 
         if (userRole === 'profesor') {
-            return ['Inicio', 'Mis Clases', 'Mis Pagos', 'Grupos', 'La Liga', 'Notificaciones', 'Mi Perfil', 'Sumate a Talent'].includes(item.name)
+            // Doble función: además de su panel de profe, puede comprar créditos
+            // (Tienda) y reservar/tomar clases como alumno (Explorar).
+            return ['Inicio', 'Explorar', 'Tienda', 'Mis Clases', 'Mis Pagos', 'Grupos', 'La Liga', 'Notificaciones', 'Mi Perfil', 'Sumate a Talent'].includes(item.name)
         }
 
         if (userRole === 'recepcion') {

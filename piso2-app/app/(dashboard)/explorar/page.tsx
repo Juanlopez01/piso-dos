@@ -162,7 +162,8 @@ export default function ExplorarClasesPage() {
 
     const safeRole = String(userRole || '').toLowerCase().trim();
     // 'vendedor' y 'auxiliar' entran como staff de solo-vista (ven la cartelera general, no se inscriben ellos).
-    const esStaff = ['admin', 'recepcion', 'profesor', 'vendedor', 'auxiliar'].includes(safeRole);
+    // El profe entra a Explorar como ALUMNO (ve sus créditos y reserva), no como staff.
+    const esStaff = ['admin', 'recepcion', 'vendedor', 'auxiliar'].includes(safeRole);
 
     const { data, isLoading, mutate: mutateCartelera } = useSWR<CarteleraData>(
         !contextLoading ? ['cartelera', userId] : null,

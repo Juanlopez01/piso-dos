@@ -412,7 +412,7 @@ export default function ClaseDetallePage() {
             if (busquedaAlumno.trim().length < 3) return setResultadosBusqueda([])
             setBuscando(true)
             const term = `%${busquedaAlumno.trim()}%`
-            const { data: perfiles } = await supabase.from('profiles').select('id, nombre, apellido, nombre_completo, email, dni, creditos_regulares, creditos_especiales').or(`nombre_completo.ilike.${term},email.ilike.${term}`).eq('rol', 'alumno').limit(5)
+            const { data: perfiles } = await supabase.from('profiles').select('id, nombre, apellido, nombre_completo, email, dni, creditos_regulares, creditos_especiales').or(`nombre_completo.ilike.${term},email.ilike.${term}`).in('rol', ['alumno', 'profesor']).limit(5)
             if (perfiles && perfiles.length > 0) {
                 const ids = perfiles.map((u: any) => u.id);
                 const { data: pases } = await supabase.from('pases_exclusivos').select('usuario_id, pase_referencia, cantidad').in('usuario_id', ids);
