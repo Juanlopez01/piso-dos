@@ -21,6 +21,7 @@ type Producto = {
     id: string
     nombre: string
     precio: number
+    precio_efectivo?: number | null
     creditos: number
     cupo?: number | null
     activo: boolean
@@ -182,6 +183,7 @@ export default function TiendaConfigPage() {
     const [editingProdId, setEditingProdId] = useState<string | null>(null)
     const [formNombre, setFormNombre] = useState('')
     const [formPrecio, setFormPrecio] = useState('')
+    const [formPrecioEfectivo, setFormPrecioEfectivo] = useState('')
     const [formCreditos, setFormCreditos] = useState('1')
     const [formCupo, setFormCupo] = useState('')
     const [formTipo, setFormTipo] = useState<'regular' | 'especial' | 'exclusivo'>('regular')
@@ -213,6 +215,7 @@ export default function TiendaConfigPage() {
             setEditingProdId(prod.id)
             setFormNombre(prod.nombre)
             setFormPrecio(prod.precio.toString())
+            setFormPrecioEfectivo(prod.precio_efectivo != null ? prod.precio_efectivo.toString() : '')
             setFormCreditos(prod.creditos.toString())
             setFormCupo(prod.cupo != null ? String(prod.cupo) : '')
             setFormTipo(prod.tipo_clase === 'seminario' ? 'especial' : prod.tipo_clase || 'regular')
@@ -232,6 +235,7 @@ export default function TiendaConfigPage() {
             setEditingProdId(null)
             setFormNombre('')
             setFormPrecio('')
+            setFormPrecioEfectivo('')
             setFormCreditos('1')
             setFormCupo('')
             setFormTipo('regular')
@@ -281,6 +285,8 @@ export default function TiendaConfigPage() {
         const payload = {
             nombre: formNombre,
             precio: Number(formPrecio),
+            // Precio efectivo: informativo (lo cobra recep). La web vende al de transferencia (precio).
+            precio_efectivo: formPrecioEfectivo.trim() === '' ? null : Number(formPrecioEfectivo),
             creditos: Number(formCreditos),
             cupo: formCupo.trim() === '' ? null : Math.max(0, Number(formCupo) || 0),
             tipo_clase: formTipo === 'especial' ? 'seminario' : formTipo,
@@ -694,7 +700,7 @@ export default function TiendaConfigPage() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Precio ($)</label>
+                                    <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Precio transferencia ($) <span className="text-[#D4E655]">· web</span></label>
                                     <input required type="number" placeholder="0" value={formPrecio} onChange={e => setFormPrecio(e.target.value)} className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white font-bold outline-none focus:border-[#D4E655] transition-colors" />
                                 </div>
                                 <div className="space-y-2">
@@ -703,6 +709,12 @@ export default function TiendaConfigPage() {
                                     </label>
                                     <input required type="number" placeholder="1" value={formCreditos} onChange={e => setFormCreditos(e.target.value)} className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white font-bold outline-none focus:border-[#D4E655] transition-colors" />
                                 </div>
+                            </div>
+
+                            <div className="space-y-2 mt-4">
+                                <label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Precio efectivo ($) <span className="text-gray-600">· informativo (opcional)</span></label>
+                                <input type="number" placeholder="Dejar vacío si no aplica" value={formPrecioEfectivo} onChange={e => setFormPrecioEfectivo(e.target.value)} className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white font-bold outline-none focus:border-[#D4E655] transition-colors" />
+                                <p className="text-[9px] text-gray-600 pl-1 leading-relaxed">La web cobra siempre el de transferencia. El de efectivo se muestra solo como referencia (lo cobra recepción).</p>
                             </div>
 
                             {/* Cupo (opcional) — frena la venta por la Tienda al llegar al tope */}
