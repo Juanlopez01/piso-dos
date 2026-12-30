@@ -847,6 +847,48 @@ export async function eliminarUsuarioCompletoAction(usuarioId: string) {
     }
 }
 
+// Un "ajuste manual" de créditos (ajustarCreditosAction) DEBE quedar respaldado
+// por un pack, porque sincronizarCreditosDePacks recalcula el contador del perfil
+// SOLO desde los packs activos. Si el crédito vive únicamente en profiles, la
+// próxima reserva/cancelación lo borra al sincronizar. Para evitarlo mantenemos
+// un pack-centinela por tipo (producto_id NULL, metodo_pago 'ajuste_manual') cuyo
+// saldo completa lo que falte para llegar al total pedido, sin pisar los packs
+// reales (comprados) que el alumno ya tenga.
+async function ajustarPackManualDeCreditos(admin: any, userId: string, tipoPack: 'regular' | 'seminario', total: number) {
+    const target = Math.max(0, Math.floor(Number(total) || 0))
+    const { data: packs } = await admin.from('alumno_packs')
+        .select('id, creditos_restantes, metodo_pago, producto_id')
+        .eq('user_id', userId).eq('tipo_clase', tipoPack).eq('estado', 'activo').gt('creditos_restantes', 0)
+
+    let sumReales = 0
+    let packManual: any = null
+    for (const p of (packs || []) as any[]) {
+        const esManual = p.metodo_pago === 'ajuste_manual' && p.producto_id == null
+        if (esManual && !packManual) packManual = p
+        else sumReales += Number(p.creditos_restantes) || 0
+    }
+    // Lo que el pack manual tiene que aportar para llegar al total (nunca negativo).
+    const faltante = Math.max(0, target - sumReales)
+
+    if (packManual) {
+        await admin.from('alumno_packs').update({
+            creditos_restantes: faltante,
+            cantidad_inicial: faltante > 0 ? faltante : 1,
+            estado: faltante > 0 ? 'activo' : 'agotado'
+        }).eq('id', packManual.id)
+    } else if (faltante > 0) {
+        const vence = new Date(); vence.setFullYear(vence.getFullYear() + 2)
+        await admin.from('alumno_packs').insert({
+            user_id: userId, producto_id: null, tipo_clase: tipoPack,
+            cantidad_inicial: faltante, creditos_restantes: faltante,
+            monto_abonado: 0, precio_total: 0, estado: 'activo',
+            metodo_pago: 'ajuste_manual',
+            fecha_compra: new Date().toISOString(),
+            fecha_vencimiento: vence.toISOString(),
+        })
+    }
+}
+
 export async function ajustarCreditosAction(
     userId: string,
     regulares: number,
@@ -860,13 +902,10 @@ export async function ajustarCreditosAction(
         const { data: { session } } = await supabase.auth.getSession()
         if (!session?.user) throw new Error('No autorizado')
 
-        // 1. Actualizamos regulares y especiales
-        const { error: errProfiles } = await supabaseAdmin.from('profiles').update({
-            creditos_regulares: Math.max(0, regulares),
-            creditos_especiales: Math.max(0, especiales)
-        }).eq('id', userId)
-
-        if (errProfiles) throw new Error(errProfiles.message)
+        // 1. Créditos regulares/especiales: respaldados por un pack de ajuste, así
+        //    sobreviven a la sincronización (que recalcula el perfil desde packs).
+        await ajustarPackManualDeCreditos(supabaseAdmin, userId, 'regular', regulares)
+        await ajustarPackManualDeCreditos(supabaseAdmin, userId, 'seminario', especiales)
 
         // 2. Procesamos los pases exclusivos
         if (pasesExclusivos && pasesExclusivos.length > 0) {
@@ -896,6 +935,10 @@ export async function ajustarCreditosAction(
                 }
             }
         }
+
+        // Reconciliar el contador del perfil con los packs (fuente de verdad),
+        // ya incluyendo el pack de ajuste recién creado/actualizado.
+        await sincronizarCreditosDePacks(supabaseAdmin, userId)
 
         revalidatePath('/usuarios')
         return { success: true }
