@@ -258,7 +258,7 @@ function TiendaContent() {
 
             {/* ====== NUESTRAS CLASES (Regulares + Especiales) ====== */}
             {(regulares.length > 0 || especiales.length > 0) && (
-                <p className="text-[11px] md:text-xs font-black uppercase tracking-[0.3em] text-[#D4E655] mb-8 border-b border-[#D4E655]/20 pb-3">Nuestras clases</p>
+                <p className="text-[11px] md:text-xs font-black uppercase tracking-[0.3em] text-[#D4E655] mb-8 border-b border-[#D4E655]/20 pb-3">Nuestras propuestas</p>
             )}
 
             {/* 🚀 SECCIÓN REGULARES (NARANJA) */}

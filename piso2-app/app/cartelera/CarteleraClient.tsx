@@ -34,7 +34,7 @@ const estilo = (tipo: string) => {
 // (Grupos/Compañías + Formación). Intensivo ya no es categoría propia: cae en Especiales.
 const SUPERGRUPOS = [
     {
-        grupo: 'Nuestras clases',
+        grupo: 'Nuestras propuestas',
         cats: [
             { key: 'regular', titulo: 'Clases Regulares' },
             { key: 'especial', titulo: 'Clases Especiales' },
