@@ -17,10 +17,9 @@ export const menuGroups: { key: string; label: string | null }[] = [
 export const menuItems = [
     // --- TOP: LOS 4 BOTONES DE ALUMNOS Y PROFES (Para el menú del celu) ---
     // El ORDEN de este array define la barra inferior del celular (primeros 4).
-    { name: 'Explorar', href: '/explorar', icon: Search, grupo: 'top', roles: ['admin', 'coordinador', 'alumno', 'visitante', 'recepcion', 'auxiliar', 'vendedor', 'profesor'] },
+    { name: 'Propuestas', href: '/propuestas', icon: Ticket, grupo: 'top', roles: ['admin', 'coordinador', 'alumno', 'visitante', 'recepcion', 'auxiliar', 'vendedor', 'profesor'] },
     { name: 'Mi Perfil', href: '/perfil', icon: UserCircle, grupo: 'cuenta', roles: ['admin', 'recepcion', 'profesor', 'coordinador', 'alumno', 'auxiliar', 'vendedor', 'audiciones'] },
     { name: 'Mis Clases', href: '/mis-clases', icon: BookOpen, grupo: 'miespacio', roles: ['profesor', 'alumno'] },
-    { name: 'Tienda', href: '/tienda', icon: ShoppingBagIcon, grupo: 'miespacio', roles: ['admin', 'coordinador', 'alumno', 'profesor'] },
     { name: 'Mis Pagos', href: '/mis-pagos', icon: Wallet, grupo: 'miespacio', roles: ['profesor'] },
     { name: 'Notificaciones', href: '/notificaciones', icon: Bell, grupo: 'cuenta', roles: ['admin', 'recepcion', 'profesor', 'coordinador', 'alumno', 'auxiliar', 'vendedor', 'audiciones'] },
     // Vendedor 1: su única herramienta

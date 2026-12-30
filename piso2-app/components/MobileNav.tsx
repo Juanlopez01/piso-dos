@@ -71,7 +71,7 @@ function MobileNavContent() {
         if (userRole === 'admin') return [
             'Inicio',
             'Agenda',
-            'Explorar',
+            'Propuestas',
             'Alumnos / Profes',
             'Staff / Equipo',
             'Productos',
@@ -94,11 +94,11 @@ function MobileNavContent() {
             'Notificaciones',
             'Mi Perfil'
         ].includes(item.name)
-        if (userRole === 'visitante') return ['Inicio', 'Explorar'].includes(item.name)
+        if (userRole === 'visitante') return ['Inicio', 'Propuestas'].includes(item.name)
 
         if (userRole === 'profesor') {
-            // Doble función: su panel de profe + comprar créditos (Tienda) y reservar como alumno (Explorar).
-            return ['Inicio', 'Explorar', 'Tienda', 'Mis Clases', 'Mis Pagos', 'Compañías', 'La Liga', 'Notificaciones', 'Mi Perfil', 'Sumate a Talent'].includes(item.name)
+            // Doble función: su panel de profe + comprar créditos y reservar como alumno (todo en Propuestas).
+            return ['Inicio', 'Propuestas', 'Mis Clases', 'Mis Pagos', 'Compañías', 'La Liga', 'Notificaciones', 'Mi Perfil', 'Sumate a Talent'].includes(item.name)
         }
 
         if (userRole === 'recepcion') {
@@ -108,7 +108,7 @@ function MobileNavContent() {
                     'Agenda',
                     'Caja',
                     'Mi Perfil',
-                    'Explorar',
+                    'Propuestas',
                     'Notificaciones',
                     'La Liga',
                     'Grupos',
@@ -119,18 +119,18 @@ function MobileNavContent() {
                     'Pagos La Liga',
                     'Piso 2 On Tour'
                 ].includes(item.name)
-            return ['Inicio', 'Agenda', 'Alumnos / Profes', 'Explorar', 'Alquileres', 'Productos', 'Caja', 'Liquidaciones', 'Pagos La Liga', 'Remarketing', 'Notificaciones', 'Mi Perfil', 'La Liga', 'Grupos', 'Consultas', 'Resumen Clases', 'Fotos de clases', 'Eventos', 'Cartelera', 'Curaduría', 'Piso 2 On Tour'].includes(item.name)
+            return ['Inicio', 'Agenda', 'Alumnos / Profes', 'Propuestas', 'Alquileres', 'Productos', 'Caja', 'Liquidaciones', 'Pagos La Liga', 'Remarketing', 'Notificaciones', 'Mi Perfil', 'La Liga', 'Grupos', 'Consultas', 'Resumen Clases', 'Fotos de clases', 'Eventos', 'Cartelera', 'Curaduría', 'Piso 2 On Tour'].includes(item.name)
         }
 
         // 🚀 ROL AUXILIAR: Mismo menú cerrado que recepción, ve Grupos y Alquileres pero NUNCA La Liga.
         if (userRole === 'auxiliar') {
-            if (!isBoxOpen) return ['Inicio', 'Agenda', 'Caja', 'Mi Perfil', 'Explorar', 'Notificaciones', 'Grupos', 'Alquileres'].includes(item.name)
-            return ['Inicio', 'Agenda', 'Explorar', 'Caja', 'Notificaciones', 'Mi Perfil', 'Grupos', 'Alquileres'].includes(item.name)
+            if (!isBoxOpen) return ['Inicio', 'Agenda', 'Caja', 'Mi Perfil', 'Propuestas', 'Notificaciones', 'Grupos', 'Alquileres'].includes(item.name)
+            return ['Inicio', 'Agenda', 'Propuestas', 'Caja', 'Notificaciones', 'Mi Perfil', 'Grupos', 'Alquileres'].includes(item.name)
         }
 
         // 🚀 ROL COORDINADOR: Ve La Liga y Grupos (sujetos a su llavero que ya validamos arriba), y su perfil.
         if (userRole === 'coordinador') {
-            return ['Inicio', 'Explorar', 'Notificaciones', 'Mi Perfil', 'La Liga', 'Grupos', 'Sumate a Talent'].includes(item.name)
+            return ['Inicio', 'Propuestas', 'Notificaciones', 'Mi Perfil', 'La Liga', 'Grupos', 'Sumate a Talent'].includes(item.name)
         }
 
         // 🎭 ROL CURADOR (Chifle): Curaduría + Eventos + Cartelera + básicos.
