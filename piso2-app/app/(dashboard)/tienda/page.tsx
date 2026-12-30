@@ -17,6 +17,7 @@ type Producto = {
     id: string
     nombre: string
     precio: number
+    precio_efectivo?: number | null
     creditos: number
     cupo?: number | null
     tipo_clase: 'regular' | 'seminario' | 'especial' | 'exclusivo'
@@ -255,31 +256,9 @@ function TiendaContent() {
                 </p>
             </div>
 
-            {/* 🚀 SECCIÓN PASES NO COMBINABLES (NARANJA FUERTE) */}
-            {exclusivos.length > 0 && (
-                <div className="mb-16">
-                    <div className="flex items-center gap-3 mb-6">
-                        <div className="bg-orange-600 text-white p-2 rounded-lg"><ShieldAlert size={20} /></div>
-                        <h2 className="text-xl font-black uppercase tracking-tighter">Pases No Combinables</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                        {exclusivos.map((p) => (
-                            <div key={p.id} className="bg-[#09090b] border border-orange-600/20 rounded-3xl p-6 flex flex-col hover:border-orange-600/50 transition-all group relative overflow-hidden shadow-2xl">
-                                <div className="absolute -right-8 top-4 rotate-45 bg-orange-600 text-white text-[8px] font-black uppercase px-10 py-1 shadow-lg">No Comb.</div>
-                                <h3 className="text-xl font-black text-white uppercase mb-1 pr-6">{p.nombre}</h3>
-                                <div className="text-4xl font-black text-orange-500 mb-4">${p.precio.toLocaleString()}</div>
-                                <div className="space-y-3 mb-8 flex-1">
-                                    <div className="flex items-center gap-2 text-sm text-gray-300 font-medium"><Check size={16} className="text-orange-500" /> Pase Directo</div>
-                                    <p className="text-xs text-gray-500 leading-relaxed italic">{p.descripcion || 'Pase válido únicamente para la clase vinculada. No combinable con otras clases.'}</p>
-                                </div>
-                                <button onClick={() => openCheckout(p)} disabled={agotadoDe(p)} className="w-full bg-orange-600 hover:bg-orange-500 text-white rounded-2xl py-4 font-black uppercase text-xs tracking-widest transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed disabled:bg-gray-700">
-                                    {agotadoDe(p) ? 'Cupo completo' : 'Comprar Pase'}
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+            {/* ====== NUESTRAS CLASES (Regulares + Especiales) ====== */}
+            {(regulares.length > 0 || especiales.length > 0) && (
+                <p className="text-[11px] md:text-xs font-black uppercase tracking-[0.3em] text-[#D4E655] mb-8 border-b border-[#D4E655]/20 pb-3">Nuestras clases</p>
             )}
 
             {/* 🚀 SECCIÓN REGULARES (NARANJA) */}
@@ -297,7 +276,8 @@ function TiendaContent() {
                                     <div className="absolute -right-8 top-4 rotate-45 bg-orange-500 text-white text-[8px] font-black uppercase px-10 py-1 shadow-lg">Ahorro</div>
                                 )}
                                 <h3 className="text-xl font-black text-white uppercase mb-1">{p.nombre}</h3>
-                                <div className="text-4xl font-black text-orange-500 mb-4">${p.precio.toLocaleString()}</div>
+                                <div className="text-4xl font-black text-orange-500 mb-1">${p.precio.toLocaleString()}</div>
+                                <div className="text-[10px] text-gray-500 font-bold mb-4">{p.precio_efectivo != null && p.precio_efectivo > 0 ? <>o <span className="text-gray-300">${p.precio_efectivo.toLocaleString()}</span> en efectivo (recepción)</> : ''}</div>
                                 <div className="space-y-3 mb-8 flex-1">
                                     <div className="flex items-center gap-2 text-sm text-gray-300 font-medium"><Check size={16} className="text-orange-500" /> {p.creditos} Clases Disponibles</div>
                                     <div className="flex items-center gap-2 text-xs text-gray-500 font-bold uppercase tracking-widest"><Info size={14} /> ${Math.round(p.precio / p.creditos).toLocaleString()} por clase</div>
@@ -313,7 +293,7 @@ function TiendaContent() {
 
             {/* 🚀 SECCIÓN ESPECIALES (VIOLETA CON BOTÓN BLANCO) */}
             {especiales.length > 0 && (
-                <div>
+                <div className="mb-16">
                     <div className="flex items-center gap-3 mb-6">
                         <div className="bg-purple-500 text-white p-2 rounded-lg"><Star size={20} /></div>
                         <h2 className="text-xl font-black uppercase tracking-tighter">Especiales</h2>
@@ -323,7 +303,8 @@ function TiendaContent() {
                         {especiales.map((p) => (
                             <div key={p.id} className="bg-[#09090b] border border-purple-500/20 rounded-3xl p-6 flex flex-col hover:border-purple-500/50 transition-all group relative overflow-hidden shadow-2xl">
                                 <h3 className="text-xl font-black text-white uppercase mb-1">{p.nombre}</h3>
-                                <div className="text-4xl font-black text-purple-400 mb-4">${p.precio.toLocaleString()}</div>
+                                <div className="text-4xl font-black text-purple-400 mb-1">${p.precio.toLocaleString()}</div>
+                                <div className="text-[10px] text-gray-500 font-bold mb-4">{p.precio_efectivo != null && p.precio_efectivo > 0 ? <>o <span className="text-gray-300">${p.precio_efectivo.toLocaleString()}</span> en efectivo (recepción)</> : ''}</div>
                                 <div className="space-y-3 mb-8 flex-1">
                                     <div className="flex items-center gap-2 text-sm text-gray-300 font-medium"><Check size={16} className="text-purple-400" /> {p.creditos} Créditos Especiales</div>
                                     <p className="text-xs text-gray-500 leading-relaxed italic">{p.descripcion || 'Válido para Workshops, Intensivos y masterclass.'}</p>
@@ -335,6 +316,37 @@ function TiendaContent() {
                         ))}
                     </div>
                 </div>
+            )}
+
+            {/* ====== OTRAS PROPUESTAS (Pases no combinables / Intensivos / Experiencias) ====== */}
+            {exclusivos.length > 0 && (
+                <>
+                    <p className="text-[11px] md:text-xs font-black uppercase tracking-[0.3em] text-[#D4E655] mb-8 border-b border-[#D4E655]/20 pb-3">Otras propuestas</p>
+                    <div className="mb-16">
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="bg-orange-600 text-white p-2 rounded-lg"><ShieldAlert size={20} /></div>
+                            <h2 className="text-xl font-black uppercase tracking-tighter">Pases No Combinables</h2>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                            {exclusivos.map((p) => (
+                                <div key={p.id} className="bg-[#09090b] border border-orange-600/20 rounded-3xl p-6 flex flex-col hover:border-orange-600/50 transition-all group relative overflow-hidden shadow-2xl">
+                                    <div className="absolute -right-8 top-4 rotate-45 bg-orange-600 text-white text-[8px] font-black uppercase px-10 py-1 shadow-lg">No Comb.</div>
+                                    <h3 className="text-xl font-black text-white uppercase mb-1 pr-6">{p.nombre}</h3>
+                                    <div className="text-4xl font-black text-orange-500 mb-1">${p.precio.toLocaleString()}</div>
+                                    <div className="text-[10px] text-gray-500 font-bold mb-4">{p.precio_efectivo != null && p.precio_efectivo > 0 ? <>o <span className="text-gray-300">${p.precio_efectivo.toLocaleString()}</span> en efectivo (recepción)</> : ''}</div>
+                                    <div className="space-y-3 mb-8 flex-1">
+                                        <div className="flex items-center gap-2 text-sm text-gray-300 font-medium"><Check size={16} className="text-orange-500" /> Pase Directo</div>
+                                        <p className="text-xs text-gray-500 leading-relaxed italic">{p.descripcion || 'Pase válido únicamente para la clase vinculada. No combinable con otras clases.'}</p>
+                                    </div>
+                                    <button onClick={() => openCheckout(p)} disabled={agotadoDe(p)} className="w-full bg-orange-600 hover:bg-orange-500 text-white rounded-2xl py-4 font-black uppercase text-xs tracking-widest transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed disabled:bg-gray-700">
+                                        {agotadoDe(p) ? 'Cupo completo' : 'Comprar Pase'}
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </>
             )}
 
             {/* MODAL DE CHECKOUT */}

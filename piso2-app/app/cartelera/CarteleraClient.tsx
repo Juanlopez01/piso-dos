@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { useEffect, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { ArrowLeft, Search, Music, User, MapPin, Clock, ArrowRight, Loader2, Image as ImageIcon, Lock, X, Share2, Calendar } from 'lucide-react'
+import { ArrowLeft, Search, Music, User, MapPin, Clock, ArrowRight, Loader2, Image as ImageIcon, Lock, X, Share2, Calendar, Ticket } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
 import { type ClasePublicaGrupo } from '@/app/actions/cartelera'
@@ -30,14 +30,25 @@ const estilo = (tipo: string) => {
     }
 }
 
-const CATS = [
-    { key: 'regular', titulo: 'Clases Regulares' },
-    { key: 'especial', titulo: 'Clases Especiales' },
-    { key: 'intensivo', titulo: 'Intensivos' },
-    { key: 'compania', titulo: 'Grupos' },
-    { key: 'formacion', titulo: 'Formación' },
+// Dos super-grupos: "Nuestras clases" (Regulares + Especiales) y "Otras propuestas"
+// (Grupos/Compañías + Formación). Intensivo ya no es categoría propia: cae en Especiales.
+const SUPERGRUPOS = [
+    {
+        grupo: 'Nuestras clases',
+        cats: [
+            { key: 'regular', titulo: 'Clases Regulares' },
+            { key: 'especial', titulo: 'Clases Especiales' },
+        ],
+    },
+    {
+        grupo: 'Otras propuestas',
+        cats: [
+            { key: 'compania', titulo: 'Grupos y Compañías' },
+            { key: 'formacion', titulo: 'Formación' },
+        ],
+    },
 ]
-const FILTROS = ['Todos', 'Regular', 'Especial', 'Intensivo', 'Formacion', 'Grupos']
+const FILTROS = ['Todos', 'Regular', 'Especial', 'Formacion', 'Grupos']
 
 export default function CarteleraClient({ gruposIniciales }: { gruposIniciales: ClasePublicaGrupo[] }) {
     // Los datos vienen ya renderizados del servidor (SEO + sin spinner inicial).
@@ -83,8 +94,10 @@ export default function CarteleraClient({ gruposIniciales }: { gruposIniciales: 
         const okTexto = g.nombre.toLowerCase().includes(texto.toLowerCase()) || g.profesor.toLowerCase().includes(texto.toLowerCase())
         let okTipo = true
         if (tipo !== 'Todos') {
-            const t = tipo === 'Grupos' ? 'compania' : tipo
-            okTipo = norm(g.tipo_clase) === norm(t)
+            const tc = norm(g.tipo_clase)
+            if (tipo === 'Grupos') okTipo = tc === 'compania'
+            else if (tipo === 'Especial') okTipo = tc === 'especial' || tc === 'intensivo' // intensivo cae en especiales
+            else okTipo = tc === norm(tipo)
         }
         return okTexto && okTipo
     }), [grupos, texto, tipo])
@@ -111,6 +124,23 @@ export default function CarteleraClient({ gruposIniciales }: { gruposIniciales: 
                 <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">Nuestras Clases</h1>
                 <p className="text-gray-400 text-sm mt-4 max-w-lg mx-auto">Mirá toda la propuesta de clases. Elegí una para reservar tu lugar.</p>
             </header>
+
+            {/* PACKS primera fila: comprá tus créditos antes de elegir las clases */}
+            <div className="max-w-7xl mx-auto px-5 mb-8">
+                <Link href={logueado ? '/tienda' : '/login'} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-[#D4E655]/10 to-transparent border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-6 md:p-7 transition-all">
+                    <div className="flex items-center gap-4">
+                        <div className="bg-[#D4E655] text-black p-3 rounded-2xl shrink-0"><Ticket size={22} /></div>
+                        <div>
+                            <p className="text-[#D4E655] text-[9px] font-bold tracking-[0.3em] uppercase mb-1">Packs y cuponeras</p>
+                            <h3 className="text-lg md:text-2xl font-black uppercase tracking-tight leading-none">Comprá tus clases</h3>
+                            <p className="text-gray-400 text-xs mt-1.5">Obtené tus créditos y después elegí las clases que quieras.</p>
+                        </div>
+                    </div>
+                    <span className="inline-flex items-center justify-center gap-2 bg-[#D4E655] text-black font-black uppercase px-6 py-3.5 text-[10px] tracking-[0.2em] rounded-xl group-hover:bg-white transition-colors whitespace-nowrap">
+                        Ver packs <ArrowRight size={14} />
+                    </span>
+                </Link>
+            </div>
 
             {/* filtros */}
             <div className="max-w-7xl mx-auto px-5 space-y-4 mb-10">
@@ -141,13 +171,20 @@ export default function CarteleraClient({ gruposIniciales }: { gruposIniciales: 
                 ) : filtrados.length === 0 ? (
                     <div className="py-24 text-center text-gray-500"><Search size={40} className="mx-auto opacity-20 mb-4" /><p className="font-bold uppercase tracking-widest text-sm">No hay clases programadas.</p></div>
                 ) : (
-                    CATS.map(cat => {
-                        const bloque = filtrados.filter(g => norm(g.tipo_clase) === cat.key)
-                        if (!bloque.length) return null
+                    SUPERGRUPOS.map(sg => {
+                        const perteneceCat = (g: ClasePublicaGrupo, key: string) => norm(g.tipo_clase) === key || (key === 'especial' && norm(g.tipo_clase) === 'intensivo')
+                        const catsConContenido = sg.cats.filter(cat => filtrados.some(g => perteneceCat(g, cat.key)))
+                        if (!catsConContenido.length) return null
                         return (
+                          <div key={sg.grupo} className="mb-10">
+                            <h2 className="text-[11px] md:text-xs font-black uppercase tracking-[0.3em] text-[#D4E655] mb-8 border-b border-[#D4E655]/20 pb-3">{sg.grupo}</h2>
+                            {catsConContenido.map(cat => {
+                                const bloque = filtrados.filter(g => perteneceCat(g, cat.key))
+                                if (!bloque.length) return null
+                                return (
                             <section key={cat.key} className="mb-14">
                                 <div className="flex items-center gap-4 mb-6">
-                                    <h2 className="text-xl md:text-2xl font-black uppercase tracking-widest">{cat.titulo}</h2>
+                                    <h3 className="text-xl md:text-2xl font-black uppercase tracking-widest">{cat.titulo}</h3>
                                     <div className="flex-1 h-[2px] bg-white/10 rounded-full" />
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -190,6 +227,9 @@ export default function CarteleraClient({ gruposIniciales }: { gruposIniciales: 
                                     })}
                                 </div>
                             </section>
+                                )
+                            })}
+                          </div>
                         )
                     })
                 )}
