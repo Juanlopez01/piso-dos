@@ -16,7 +16,7 @@ const getAdminClient = () => createAdminClient(
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { productoId, cuponId, tipo_pago, mes, anio, pase_referencia, precio, venta_id, cliente } = body
+        const { productoId, cuponId, tipo_pago, mes, anio, pase_referencia, precio, venta_id, cliente, destino } = body
         let { userId } = body
 
         // ==========================================
@@ -270,6 +270,8 @@ export async function POST(request: Request) {
         if (ventaRow) rutaDestino = "/login"
         else if (tipo_pago === 'cuota_liga') rutaDestino = "/la-liga"
         else if (tipo_pago === 'cuota_compania') rutaDestino = "/companias"
+        // Compra de pack desde una pantalla puntual (ej: /propuestas) → vuelve ahí.
+        else if (typeof destino === 'string' && /^\/[a-z0-9\-\/]*$/i.test(destino)) rutaDestino = destino
 
         const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 
