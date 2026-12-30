@@ -176,52 +176,47 @@ export default function LandingClient({ carteleraIniciales, ligaLanzamiento }: {
         </div>
       </section>
 
-      {/* --- LA LIGA 2027 (formación destacada, bien debajo de 2M/2E/2S; solo si hay lanzamiento activo) --- */}
-      {ligaLanzamiento && (
-        <section className="py-20 px-6 border-t border-white/5 relative overflow-hidden">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[360px] bg-[#D4E655]/10 rounded-full blur-[120px] pointer-events-none" />
-          <div className="max-w-5xl mx-auto relative z-10">
-            <Link href="/liga2027" className="group block bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-10 md:p-16 transition-all duration-300 shadow-[0_0_40px_rgba(212,230,85,0.08)]">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
-                <div>
-                  <div className="flex items-center gap-2 mb-4">
-                    <span className="text-lg leading-none">🏆</span>
-                    <span className="text-[#D4E655] font-bold text-[10px] tracking-[0.4em] uppercase">Formación · La Liga</span>
-                  </div>
-                  <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-[0.95] mb-4">{ligaLanzamiento.titulo}</h2>
-                  {ligaLanzamiento.subtitulo && <p className="text-gray-400 text-sm md:text-base max-w-lg leading-relaxed font-medium">{ligaLanzamiento.subtitulo}</p>}
-                </div>
-                <div className="shrink-0">
-                  <span className="inline-flex items-center gap-3 bg-[#FFD93D] text-black font-black uppercase px-8 py-4 text-xs tracking-[0.2em] rounded-xl group-hover:bg-[#FFE066] transition-colors">
-                    {ligaLanzamiento.cta_texto || 'Inscripciones 2027'} <ArrowRight size={16} />
-                  </span>
-                </div>
-              </div>
-            </Link>
-          </div>
-        </section>
-      )}
+      {/* --- VERANO + LA LIGA 2027 (comparten pantalla, lado a lado) --- */}
+      <section className="py-20 px-6 border-t border-white/5 relative overflow-hidden">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[360px] bg-[#D4E655]/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className={`max-w-6xl mx-auto relative z-10 grid grid-cols-1 gap-6 ${ligaLanzamiento ? 'md:grid-cols-2' : ''}`}>
 
-      {/* --- VERANO SIN PAUSA --- */}
-      <section className="pb-20 px-6">
-        <div className="max-w-5xl mx-auto">
-          <Link href="/cartelera" className="group block bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-10 md:p-16 transition-all duration-300">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
-              <div>
-                <div className="flex items-center gap-2 mb-4">
-                  <span className="text-lg leading-none">☀️</span>
-                  <span className="text-[#D4E655] font-bold text-[10px] tracking-[0.4em] uppercase">Verano 2027</span>
-                </div>
-                <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-[0.95] mb-3"><span className="italic lowercase text-[#D4E655]">Verano</span> Sin Pausa</h2>
-                <p className="text-gray-400 text-sm md:text-base max-w-lg leading-relaxed font-medium">Del 11 de enero al 26 de febrero · 7 semanas. Clases, intensivos y experiencias.</p>
+          {/* VERANO SIN PAUSA */}
+          <Link href="/cartelera" className="group flex flex-col justify-between bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-8 md:p-10 transition-all duration-300">
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <span className="text-lg leading-none">☀️</span>
+                <span className="text-[#D4E655] font-bold text-[10px] tracking-[0.4em] uppercase">Verano 2027</span>
               </div>
-              <div className="shrink-0">
-                <span className="inline-flex items-center gap-3 bg-[#D4E655] text-black font-black uppercase px-8 py-4 text-xs tracking-[0.2em] rounded-xl group-hover:bg-white transition-colors">
-                  Comprar mis clases <ArrowRight size={16} />
-                </span>
-              </div>
+              <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tighter leading-[0.95] mb-3"><span className="italic lowercase text-[#D4E655]">Verano</span> Sin Pausa</h2>
+              <p className="text-gray-400 text-sm md:text-base max-w-lg leading-relaxed font-medium">Del 11 de enero al 26 de febrero · 7 semanas. Clases, intensivos y experiencias.</p>
+            </div>
+            <div className="mt-8">
+              <span className="inline-flex items-center gap-3 bg-[#D4E655] text-black font-black uppercase px-8 py-4 text-xs tracking-[0.2em] rounded-xl group-hover:bg-white transition-colors">
+                Comprar mis clases <ArrowRight size={16} />
+              </span>
             </div>
           </Link>
+
+          {/* LA LIGA 2027 (solo si hay lanzamiento activo) */}
+          {ligaLanzamiento && (
+            <Link href="/liga2027" className="group flex flex-col justify-between bg-[#09090b]/60 backdrop-blur-md border border-[#D4E655]/30 hover:border-[#D4E655]/60 rounded-3xl p-8 md:p-10 transition-all duration-300 shadow-[0_0_40px_rgba(212,230,85,0.08)]">
+              <div>
+                <div className="flex items-center gap-2 mb-4">
+                  <span className="text-lg leading-none">🏆</span>
+                  <span className="text-[#D4E655] font-bold text-[10px] tracking-[0.4em] uppercase">Formación · La Liga</span>
+                </div>
+                <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tighter leading-[0.95] mb-4">{ligaLanzamiento.titulo}</h2>
+                {ligaLanzamiento.subtitulo && <p className="text-gray-400 text-sm md:text-base max-w-lg leading-relaxed font-medium">{ligaLanzamiento.subtitulo}</p>}
+              </div>
+              <div className="mt-8">
+                <span className="inline-flex items-center gap-3 bg-[#FFD93D] text-black font-black uppercase px-8 py-4 text-xs tracking-[0.2em] rounded-xl group-hover:bg-[#FFE066] transition-colors">
+                  {ligaLanzamiento.cta_texto || 'Inscripciones 2027'} <ArrowRight size={16} />
+                </span>
+              </div>
+            </Link>
+          )}
+
         </div>
       </section>
 
@@ -438,6 +433,54 @@ export default function LandingClient({ carteleraIniciales, ligaLanzamiento }: {
 
           </div>
 
+        </div>
+      </section>
+
+      {/* --- NOSOTROS / ECOSISTEMA (texto identitario, al final de las opciones) --- */}
+      <section id="nosotros" className="py-24 px-6 border-t border-white/5 relative overflow-hidden bg-[#050505]">
+        <div className="max-w-5xl mx-auto relative z-10">
+          <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter mb-6">
+            PISO2 <span className="text-[#D4E655]">Multiespacio</span>
+          </h2>
+          <p className="text-white font-black uppercase tracking-tight text-lg md:text-2xl leading-tight max-w-3xl mb-10">
+            Desarrollamos proyectos, expandimos lenguajes y acompañamos artistas que buscan nuevas formas de expresión.
+          </p>
+
+          <div className="space-y-5 text-gray-300 text-sm md:text-base leading-relaxed max-w-3xl mb-12">
+            <p>Trabajamos en la intersección entre danza, música y creación digital, impulsando procesos colaborativos y brindando un espacio donde lo emergente, lo experimental y lo profesional conviven de manera orgánica.</p>
+            <p>Nuestro multiespacio funciona como un punto de encuentro para la escena contemporánea: un lugar donde se entrena, se crea, se produce y se presenta.</p>
+            <p>En Piso 2, cada proyecto artístico puede nacer, crecer y mostrarse dentro del mismo ecosistema.</p>
+          </div>
+
+          <h3 className="text-white font-black uppercase tracking-tight text-base md:text-xl leading-snug max-w-3xl mb-6">
+            Un espacio pensado para artistas, compañías, productores y creadores que buscan una experiencia completa:
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3 max-w-4xl mb-12">
+            {[
+              'Espacio destinado al movimiento: carreras, talleres y clases de danza',
+              'Team de coreógrafos y dancers para tu show',
+              'Coworking creativo',
+              'Salas inmersivas y salas convencionales',
+              'Equipo técnico',
+              'Producción audiovisual, filmakers, fotógrafos, locaciones',
+              'Vestuario',
+              'Camarines',
+              'Producción escénica completa',
+              'Sala de streaming para transmitir tu programa o tu show en vivo',
+              'Diseño y desarrollo de contenido digital',
+              'Proyecciones interactivas',
+            ].map((item, i) => (
+              <div key={i} className="flex items-start gap-3 text-gray-300 text-sm md:text-[15px]">
+                <ArrowRight size={16} className="text-[#D4E655] shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-[#D4E655] font-black uppercase tracking-tight text-lg md:text-2xl leading-tight max-w-3xl">
+            Y un ecosistema de trabajo preparado para crear sin límites.
+          </p>
         </div>
       </section>
 
