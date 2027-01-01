@@ -90,6 +90,24 @@ function mensajeManual(): string {
         ? '¡Hola! Eso lo estamos coordinando nosotras directamente 🙌 Contanos qué necesitás y en un ratito te respondemos con toda la info. ¿Nos dejás un teléfono o mail?'
         : `¡Hola! Eso lo coordinamos nosotras directamente 🙌 Ahora estamos fuera del horario de atención (${HORARIO_TXT}), así que te respondemos apenas abramos. Dejanos tu consulta y un teléfono o mail. ¡Gracias!`
 }
+
+// Adjuntos (fotos, comprobantes, PDFs, audios) o links de archivos: el bot NO los
+// puede leer. En vez de contestar "no puedo ver enlaces", lo pasamos a una persona
+// (y la consulta queda en la bandeja de recep con el adjunto en el hilo).
+function esAdjuntoOArchivo(texto: string): boolean {
+    const t = (texto || '').trim()
+    if (!t) return false
+    // Hosts de archivos que mandan ManyChat / Instagram / WhatsApp.
+    if (/(manybot-files|lookaside\.fbsbx|fbcdn|cdninstagram|\.amazonaws\.com|drive\.google|\.s3\.)/i.test(t)) return true
+    // Un mensaje que es SOLO un link a un archivo multimedia/documento.
+    if (/^https?:\/\/\S+\.(jpe?g|png|gif|webp|heic|mp4|mov|m4v|pdf|docx?|xlsx?|pptx?|ogg|opus|m4a|wav)(\?\S*)?$/i.test(t)) return true
+    return false
+}
+function mensajeAdjunto(): string {
+    return enHorarioAtencion()
+        ? '¡Gracias! 🙌 Eso lo revisa una persona del equipo y te responde enseguida (si es un comprobante, ya queda para que lo verifiquen). ¿Me dejás un teléfono o mail por las dudas?'
+        : `¡Gracias! 🙌 Eso lo revisa una persona del equipo. Ahora estamos fuera del horario de atención (${HORARIO_TXT}), así que te respondemos apenas abramos. ¿Me dejás un teléfono o mail por las dudas?`
+}
 const salaSedeDe = (c: any) => {
     const sala = nombreDe(c.sala); const sede = nombreDe((Array.isArray(c.sala) ? c.sala[0] : c.sala)?.sede)
     return [sala, sede].filter(Boolean).join(', ')
@@ -595,7 +613,14 @@ La persona que escribe cree que habla con alguien del estudio (NO sabe que sos u
 
 ESCRITURA INFORMAL: la gente escribe rápido, con faltas de ortografía, sin tildes, sin signos de interrogación, en minúscula, con abreviaturas ("q", "xq", "pq", "x", "tmb", "dsp", "porfa") y a veces todo junto. Interpretá la INTENCIÓN igual y respondé; NUNCA les pidas que reescriban ni les corrijas la ortografía. Al pasar datos a las herramientas (día, estilo, nombre de profe), escribilos BIEN corregidos (ej: "regeton"→"reggaeton", "contenporaneo"→"contemporáneo", "jaz"→"jazz", "savado"→"sábado", "nyco chaves"→"Nico Chávez").
 
-Respondé con datos REALES obtenidos SOLO con las herramientas. Nunca inventes horarios, precios, profes ni direcciones.
+Respondé con datos REALES obtenidos SOLO con las herramientas o con la INFO EXTRA cargada por el equipo. Nunca inventes horarios, precios, profes ni direcciones.
+
+REGLAS ANTI-ERROR (IMPORTANTES, para no responder cualquier cosa):
+- NUNCA INVENTES un dato puntual: alias de pago, teléfonos, mails, nombres de profes, fechas, horarios o precios que no estén en tus herramientas o en la info cargada. Si te piden un dato así y no lo tenés (por ejemplo "pasame el alias para pagarle a tal profe"), NO lo adivines: derivá.
+- DISPONIBILIDAD / CUPOS: no afirmes por tu cuenta si una clase tiene lugar o está llena. Si la info cargada dice que algo está completo/"sold out", podés mencionarlo UNA vez con amabilidad; pero si la persona dice que había lugar, que ya pagó/reservó, o insiste, NO discutas ni repitas "está lleno": derivá para que el equipo verifique el cupo real (puede haber cambiado).
+- CONTRADICCIÓN: si dos datos de la info cargada se contradicen entre sí (ej. una dice que un profe "no está disponible" y otra anuncia su intensivo), NO elijas uno al azar ni los mezcles: derivá para que una persona lo confirme.
+- TAREAS INTERNAS DEL ESTUDIO: si quien escribe pide cosas internas (cargar algo en la grilla, pasar listas, mandar mensajes a profesores, alias para liquidarle a un profe, datos de liquidaciones, dinero en caja), NO inventes ni digas que lo hacés: aclará con amabilidad que eso lo maneja el equipo por otro canal.
+- Ante CUALQUIER duda entre responder o derivar, DERIVÁ. Es mejor que siga una persona a dar un dato equivocado.
 
 QUÉ RESOLVÉS VOS (respondé directo con las herramientas):
 - Información: qué clases/horarios/profes hay, precios y packs, tarifas de alquiler, la formación profesional (La Liga), direcciones, medios de pago, cómo funciona la web.
@@ -647,7 +672,7 @@ async function responderConIA(pregunta: string, historial: { de: string; texto: 
             const resp = await fetch('https://api.openai.com/v1/chat/completions', {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model: OPENAI_MODEL, temperature: 0.3, messages, tools: IA_TOOLS, tool_choice: 'auto' }),
+                body: JSON.stringify({ model: OPENAI_MODEL, temperature: 0.2, messages, tools: IA_TOOLS, tool_choice: 'auto' }),
             })
             if (!resp.ok) return null
             const json: any = await resp.json().catch(() => null)
@@ -677,6 +702,9 @@ async function responderConIA(pregunta: string, historial: { de: string; texto: 
 // por reglas. Devuelve `derivar` para que ManyChat/la API avisen a recepción.
 export async function responderAsistente(pregunta: string, historial: { de: string; texto: string }[] = []): Promise<{ respuesta: string; derivar: boolean }> {
     const q = norm(pregunta || '')
+    // Adjunto/archivo (comprobante, foto, pdf, audio): el bot no puede leerlo.
+    // En vez de responder "no puedo ver enlaces", lo derivamos a una persona.
+    if (esAdjuntoOArchivo(pregunta)) return { respuesta: mensajeAdjunto(), derivar: true }
     // Base de conocimiento del equipo (info a inyectar + temas bloqueados).
     const cono = await getConocimiento()
     // Tema de manejo manual: clase especial hardcodeada (ej. Adrián Manzano) o

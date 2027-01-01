@@ -29,10 +29,30 @@ function tokenValido(req: NextRequest, bodyToken?: string): boolean {
 }
 
 function extraerPregunta(body: any, req: NextRequest): string {
-    return (
+    const raw = (
         body?.pregunta ?? body?.mensaje ?? body?.message ?? body?.text ?? body?.q ??
         req.nextUrl.searchParams.get('q') ?? req.nextUrl.searchParams.get('pregunta') ?? ''
     ).toString()
+    // ManyChat a veces manda el literal "{{last_input_text}}" (u otra variable) sin
+    // resolver: NO es texto del usuario, lo tratamos como vacío.
+    if (/^\s*\{\{.*\}\}\s*$/.test(raw)) return ''
+    return raw
+}
+
+// Anti-duplicado: ManyChat a veces dispara el MISMO mensaje dos veces seguidas, y
+// el bot terminaba respondiendo dos veces lo mismo. Si este mensaje exacto de este
+// contacto ya entró hace pocos segundos, no lo reprocesamos. Ventana corta para no
+// pisar repeticiones reales del usuario.
+async function esMensajeDuplicado(subId: string | null, pregunta: string): Promise<boolean> {
+    if (!subId || !pregunta.trim()) return false
+    try {
+        const admin = getAdminClient()
+        const desde = new Date(Date.now() - 25_000).toISOString()
+        const { data } = await admin.from('asistente_historial')
+            .select('id').eq('subscriber_id', subId).eq('de', 'usuario').eq('texto', pregunta)
+            .gte('created_at', desde).limit(1)
+        return !!(data && data.length)
+    } catch { return false }
 }
 
 // Historial reciente de un contacto (para dar contexto a la IA y armar el hilo).
@@ -220,6 +240,16 @@ async function manejar(req: NextRequest, body: any) {
     const subId = body?.subscriber_id?.toString() || body?.contacto_id?.toString() || null
     const canal = (body?.canal || 'instagram').toString()
     try {
+        // Mensaje duplicado (doble disparo de ManyChat) → no lo reprocesamos ni
+        // volvemos a responder/loguear. Va PRIMERO para no duplicar nada.
+        if (await esMensajeDuplicado(subId, pregunta)) {
+            return NextResponse.json({ ok: true, respuesta: '', derivar: false, duplicado: true })
+        }
+        // Sin texto útil (placeholder de ManyChat sin resolver, o mensaje vacío) → no
+        // respondemos nada (evita mandar el menú a la nada ante un glitch de variable).
+        if (!pregunta.trim()) {
+            return NextResponse.json({ ok: true, respuesta: '', derivar: false, vacio: true })
+        }
         // APAGADO GLOBAL o HAND-OFF por contacto: el bot NO contesta. Pero el mensaje
         // del cliente TIENE que llegarle a la recep para que pueda responder: lo
         // sumamos al hilo de la consulta y la reabrimos/notificamos en la bandeja (si
