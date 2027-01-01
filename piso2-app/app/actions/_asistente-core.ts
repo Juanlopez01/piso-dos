@@ -153,6 +153,8 @@ const RITMOS = 'jazz contempo|contempo|contemporaneo|contenporaneo|jazz fusion|j
 // ---------------------------------------------------------------------------
 
 // Agenda de clases (Regular/Especial), filtrable por día, ritmo o profesor.
+// Si la ventana pedida no tiene clases (ej: en verano las clases arrancan más
+// adelante), amplía SOLA a las próximas ~6 semanas y las muestra como "Próximas clases".
 export async function clasesAgenda(opts: { cuando?: 'hoy' | 'manana' | 'semana'; addDays?: number; q?: string; filtro?: string } = {}): Promise<string> {
     const admin = getAdminClient()
     const q = norm(opts.q || '')
@@ -161,69 +163,84 @@ export async function clasesAgenda(opts: { cuando?: 'hoy' | 'manana' | 'semana';
     const desde = diaEsp ? rangoDia(opts.addDays!).desde : cuando === 'manana' ? rangoDia(1).desde : rangoDia(0).desde
     const hasta = diaEsp ? rangoDia(opts.addDays!).hasta : cuando === 'hoy' ? rangoDia(0).hasta : cuando === 'manana' ? rangoDia(1).hasta : rangoDia(7).hasta
 
-    const { data } = await admin.from('clases')
-        .select('nombre, inicio, tipo_clase, profesor:profiles!clases_profesor_id_fkey(nombre_completo), sala:salas(nombre, sede:sedes(nombre))')
-        .gte('inicio', desde).lt('inicio', hasta)
-        .neq('estado', 'cancelada').eq('es_alquiler', false)
-        // La Liga es formación cerrada: NUNCA se lista en la grilla de clases
-        // abiertas (aunque alguna esté cargada como tipo Regular). Va por su tool.
-        .neq('es_la_liga', true)
-        .in('tipo_clase', ['Regular', 'Especial'])
-        .order('inicio')
+    // Trae clases abiertas en [d,h) y aplica el filtro (ritmo/profe). Devuelve la
+    // lista final, la etiqueta (" de jazz" / " con Nico") y si el filtro no matcheó.
+    const traer = async (d: string, h: string): Promise<{ clases: any[]; filtroTxt: string; nomatch: boolean }> => {
+        const { data } = await admin.from('clases')
+            .select('nombre, inicio, tipo_clase, profesor:profiles!clases_profesor_id_fkey(nombre_completo), sala:salas(nombre, sede:sedes(nombre))')
+            .gte('inicio', d).lt('inicio', h)
+            .neq('estado', 'cancelada').eq('es_alquiler', false)
+            // La Liga es formación cerrada: NUNCA se lista en la grilla de clases abiertas.
+            .neq('es_la_liga', true)
+            .in('tipo_clase', ['Regular', 'Especial'])
+            .order('inicio')
+        // Ocultamos las clases de manejo manual (el bot no las lista ni cotiza).
+        let clases = ((data || []) as any[]).filter(c => !esClaseManual(`${c.nombre || ''} ${profeDe(c)}`))
 
-    let clases = (data || []) as any[]
-    // Ocultamos las clases de manejo manual (el bot no las lista ni cotiza).
-    clases = clases.filter(c => !esClaseManual(`${c.nombre || ''} ${profeDe(c)}`))
-    const cuandoTxt = diaEsp ? etiquetaDia(opts.addDays!) : cuando === 'hoy' ? 'hoy' : cuando === 'manana' ? 'mañana' : 'esta semana'
-
-    // Aplica un filtro (ritmo o profesor) sobre las clases. Devuelve la etiqueta
-    // (" de jazz" / " con Nico"), o '__nomatch__' si no encontró nada, o '' si no había filtro.
-    // `todos`=true (filtro explícito de la IA): TODOS los tokens deben matchear
-    // (más preciso). `todos`=false (q del router por reglas): alcanza con uno.
-    // El match es tolerante a errores de tipeo (pareceIgual).
-    const aplicarFiltro = (texto: string, todos: boolean): string => {
-        const fq = norm(texto)
-        const ritmo = new RegExp(`(${RITMOS})`).exec(fq)?.[0]
-        if (ritmo) {
-            const r = norm(ritmo); const f = clases.filter(c => norm(c.nombre).includes(r))
-            if (f.length) { clases = f; return ` de ${ritmo}` }
+        // Aplica un filtro (ritmo o profesor). Devuelve la etiqueta, '__nomatch__' si
+        // no encontró, o '' si no había filtro. `todos`=true (filtro de la IA): todos
+        // los tokens matchean. `todos`=false (q del router): alcanza con uno. Tolera typos.
+        const aplicarFiltro = (texto: string, todos: boolean): string => {
+            const fq = norm(texto)
+            const ritmo = new RegExp(`(${RITMOS})`).exec(fq)?.[0]
+            if (ritmo) {
+                const r = norm(ritmo); const f = clases.filter(c => norm(c.nombre).includes(r))
+                if (f.length) { clases = f; return ` de ${ritmo}` }
+                return '__nomatch__'
+            }
+            const toks = fq.split(/\s+/).filter(t => t.length >= 3 && !STOP_FILTRO.has(t))
+            if (!toks.length) return ''
+            const palabrasDe = (c: any) => (norm(c.nombre) + ' ' + norm(profeDe(c))).split(/\s+/).filter(Boolean)
+            const f = clases.filter(c => {
+                const pal = palabrasDe(c)
+                return todos ? toks.every(t => pal.some(w => pareceIgual(w, t))) : toks.some(t => pal.some(w => pareceIgual(w, t)))
+            })
+            if (f.length) {
+                clases = f
+                const profe = profeDe(f[0])
+                const matchProfe = !!profe && norm(profe).split(/\s+/).some(w => toks.some(t => pareceIgual(w, t)))
+                return matchProfe ? ` con ${profe}` : ` de ${texto.trim()}`
+            }
             return '__nomatch__'
         }
-        const toks = fq.split(/\s+/).filter(t => t.length >= 3 && !STOP_FILTRO.has(t))
-        if (!toks.length) return ''
-        const palabrasDe = (c: any) => (norm(c.nombre) + ' ' + norm(profeDe(c))).split(/\s+/).filter(Boolean)
-        const f = clases.filter(c => {
-            const pal = palabrasDe(c)
-            return todos ? toks.every(t => pal.some(w => pareceIgual(w, t))) : toks.some(t => pal.some(w => pareceIgual(w, t)))
-        })
-        if (f.length) {
-            clases = f
-            const profe = profeDe(f[0])
-            const matchProfe = !!profe && norm(profe).split(/\s+/).some(w => toks.some(t => pareceIgual(w, t)))
-            return matchProfe ? ` con ${profe}` : ` de ${texto.trim()}`
+
+        let filtroTxt = ''
+        let nomatch = false
+        if (opts.filtro && norm(opts.filtro).trim()) {
+            const res = aplicarFiltro(opts.filtro, true)
+            if (res === '__nomatch__') nomatch = true
+            else filtroTxt = res
+        } else if (q.trim()) {
+            const res = aplicarFiltro(q, false)
+            filtroTxt = res === '__nomatch__' ? '' : res
         }
-        return '__nomatch__'
+        return { clases: nomatch ? [] : clases, filtroTxt, nomatch }
     }
 
-    // Filtro por ritmo o profesor. `filtro` explícito (de la IA) informa cuando no
-    // encuentra; el `q` (router por reglas) filtra si puede, sin avisar no-match.
-    let filtroTxt = ''
-    if (opts.filtro && norm(opts.filtro).trim()) {
-        const res = aplicarFiltro(opts.filtro, true)
-        if (res === '__nomatch__') return `No encontré clases de ${opts.filtro.trim()} en la agenda de los próximos días. ¿Querés que te contacte con alguien del equipo para confirmarte sus horarios?`
-        filtroTxt = res
-    } else if (q.trim()) {
-        const res = aplicarFiltro(q, false)
-        filtroTxt = res === '__nomatch__' ? '' : res
+    let { clases, filtroTxt, nomatch } = await traer(desde, hasta)
+
+    // Auto-ampliar: si no hubo nada y la búsqueda era general (semana) o con filtro
+    // (estilo/profe), miramos las próximas ~6 semanas (temporada de verano, etc.).
+    const elegibleAmpliar = !diaEsp && (cuando === 'semana' || !!(opts.filtro && opts.filtro.trim()) || !!q.trim())
+    let ampliado = false
+    if (clases.length === 0 && elegibleAmpliar) {
+        const r2 = await traer(rangoDia(0).desde, rangoDia(45).hasta)
+        if (r2.clases.length) { clases = r2.clases; filtroTxt = r2.filtroTxt; nomatch = r2.nomatch; ampliado = true }
+        else nomatch = r2.nomatch || nomatch
     }
 
-    if (clases.length === 0) return `No encontré clases${filtroTxt} ${cuandoTxt}. ¿Querés que busque otro día, o te muestro toda la agenda?`
+    const cuandoTxt = diaEsp ? etiquetaDia(opts.addDays!) : cuando === 'hoy' ? 'hoy' : cuando === 'manana' ? 'mañana' : 'esta semana'
+    if (clases.length === 0) {
+        if (opts.filtro && opts.filtro.trim() && nomatch) return `No encontré clases de ${opts.filtro.trim()} en la agenda. ¿Querés que te contacte con alguien del equipo para confirmarte sus horarios?`
+        return `No encontré clases${filtroTxt} ${cuandoTxt}. ¿Querés que busque otro día, o te muestro toda la agenda?`
+    }
 
     const lineas = clases.slice(0, 30).map(c => {
         const lugar = salaSedeDe(c); const profe = profeDe(c)
         return `• ${fmtDia(c.inicio)} ${fmtHora(c.inicio)}hs — *${c.nombre.trim()}*${profe ? ` (${profe})` : ''}${lugar ? ` · ${lugar}` : ''}`
     })
-    const titulo = diaEsp ? `🗓️ *Clases — ${etiquetaDia(opts.addDays!)}*` : cuando === 'hoy' ? '🗓️ *Clases de hoy*' : cuando === 'manana' ? '🗓️ *Clases de mañana*' : '🗓️ *Clases de esta semana*'
+    const titulo = ampliado ? '🗓️ *Próximas clases*'
+        : diaEsp ? `🗓️ *Clases — ${etiquetaDia(opts.addDays!)}*` : cuando === 'hoy' ? '🗓️ *Clases de hoy*' : cuando === 'manana' ? '🗓️ *Clases de mañana*' : '🗓️ *Clases de esta semana*'
     return `${titulo}${filtroTxt}\n${lineas.join('\n')}`
 }
 
