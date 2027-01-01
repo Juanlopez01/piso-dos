@@ -75,15 +75,16 @@ export type TalentoPublico = {
 }
 
 // Un perfil con cuenta (aceptado + con acuerdo firmado) se muestra en la vitrina
-// igual que un talento curado. El id lleva el prefijo "p:" para distinguirlo del
-// id de la tabla `talentos` al abrir la ficha.
+// igual que un talento curado. El id lleva el prefijo "p-" para distinguirlo del
+// id de la tabla `talentos` al abrir la ficha. (Usamos "-" y no ":" porque el ":"
+// en la URL se escapa a %3A y rompía la apertura de la ficha.)
 const PERFIL_VITRINA_COLS = 'id, nombre, sexo, talentos, disciplina, descripcion, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos'
 function perfilAVitrina(p: any): TalentoPublico {
     const fotos = [p.foto_primer_plano, p.foto_cuerpo_entero, p.foto_plano_americano, p.foto_artistica, ...(p.fotos_extra || [])].filter(Boolean)
     const videos = (p.videos || []).filter(Boolean)
     const disciplina = (p.talentos && p.talentos.length) ? p.talentos.join(' · ') : (p.disciplina || null)
     return {
-        id: `p:${p.id}`,
+        id: `p-${p.id}`,
         nombre: p.nombre,   // solo el nombre (el apellido es interno)
         categoria: ['mujeres', 'varones'].includes(p.sexo) ? p.sexo : 'mujeres',
         disciplina,
@@ -118,11 +119,14 @@ export async function getTalentosPublicosAction(): Promise<TalentoPublico[]> {
 
 export async function getTalentoAction(id: string): Promise<TalentoPublico | null> {
     const admin = getAdminClient()
-    // Perfil con cuenta (id con prefijo "p:")
-    if (id.startsWith('p:')) {
+    // El id puede llegar URL-encodeado (el ":" del prefijo viejo se escapa a %3A).
+    let clean = id
+    try { clean = decodeURIComponent(id) } catch { /* id no encodeado */ }
+    // Perfil con cuenta (prefijo "p-" nuevo, o "p:" viejo por compatibilidad)
+    if (clean.startsWith('p-') || clean.startsWith('p:')) {
         const { data } = await admin.from('talent_perfiles')
             .select(PERFIL_VITRINA_COLS)
-            .eq('id', id.slice(2))
+            .eq('id', clean.slice(2))
             .eq('aceptado', true)
             .eq('acuerdo_aceptado', true)
             .maybeSingle()
@@ -131,7 +135,7 @@ export async function getTalentoAction(id: string): Promise<TalentoPublico | nul
     const { data } = await admin
         .from('talentos')
         .select('id, nombre, categoria, disciplina, bio, fotos, video_url, videos, destacado')
-        .eq('id', id)
+        .eq('id', clean)
         .eq('activo', true)
         .maybeSingle()
     return (data as TalentoPublico) || null
