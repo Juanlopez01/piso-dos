@@ -363,7 +363,8 @@ export default function MiPerfilPage() {
                 <div>
                     <label className={labelCls}>Video secuencia profesional <span className="text-neutral-400 normal-case tracking-normal">(hasta 3 links)</span></label>
                     <div className="mb-2.5 text-[11px] leading-relaxed text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                        ⚠️ <b>Importante:</b> si usás Google Drive, compartí el video como <b>"Cualquiera con el enlace"</b> (no "Restringido"), y pegá el link de un <b>archivo</b> de video, no de una carpeta. Si no, el video no se va a ver en tu ficha.
+                        ⚠️ <b>Para que tu video se vea dentro de la ficha</b>, lo mejor es un link de <b>YouTube</b> o <b>Instagram</b> (se reproduce ahí mismo).<br />
+                        Si usás <b>Google Drive</b>, aparece como botón <b>"Ver reel"</b> y <b>tenés que compartirlo como "Cualquiera con el enlace"</b> (no "Restringido"), si no, quien lo abra va a ver la pantalla de acceso de Google.
                     </div>
                     <div className="space-y-2.5">
                         {[0, 1, 2].map(i => (

@@ -24,13 +24,12 @@ export function parseVideo(url0: string | null | undefined): VideoRef | null {
     const vm = url.match(/vimeo\.com\/(?:video\/)?(\d+)/)
     if (vm) return { raw: url, embed: `https://player.vimeo.com/video/${vm[1]}`, tipo: 'vimeo' }
 
-    // Google Drive: SOLO un archivo individual se puede embeber (/preview).
-    // /file/d/ID/... y /open?id=ID → archivo. /drive/folders/ → carpeta (no embebible).
-    const drFile = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/)
-    if (drFile) return { raw: url, embed: `https://drive.google.com/file/d/${drFile[1]}/preview`, tipo: 'drive' }
-    const drOpen = url.match(/drive\.google\.com\/open\?id=([\w-]+)/)
-    if (drOpen) return { raw: url, embed: `https://drive.google.com/file/d/${drOpen[1]}/preview`, tipo: 'drive' }
-    if (/drive\.google\.com\/drive\/folders\//.test(url)) return { raw: url, embed: null, tipo: 'drive' }
+    // Google Drive: NO lo embebemos inline. Muchos links están como "Restringido"
+    // y el iframe /preview muestra la pantalla de login de Google dentro de la
+    // ficha (parece roto). Lo mostramos como botón "Ver reel ↗": si el link es
+    // público se abre y se ve; si es privado, Google pide acceso en otra pestaña
+    // (no ensucia la ficha). Para que se vea embebido conviene YouTube/Instagram.
+    if (/drive\.google\.com\//.test(url)) return { raw: url, embed: null, tipo: 'drive' }
 
     // Instagram (reel / post / tv)
     const ig = url.match(/instagram\.com\/(reel|reels|p|tv)\/([\w-]+)/)
