@@ -15,6 +15,7 @@ import {
     listObrasAdminAction, upsertObraAction, toggleObraActivaAction, eliminarObraAction,
     listPostulacionesObraAction, cambiarEstadoPostObraAction, eliminarPostObraAction,
     listPerfilesConCuentaAction, togglePerfilAceptadoAction, togglePerfilDisponibleAction, eliminarPerfilConCuentaAction, crearCuentaTalentoAdminAction,
+    listSolicitudesAction, marcarSolicitudAtendidaAction, eliminarSolicitudAction,
     acortarLinkAction
 } from '@/app/actions/talent'
 import { toast, Toaster } from 'sonner'
@@ -28,7 +29,7 @@ export default function TalentsAdminPage() {
     const [supabase] = useState(() => createClient())
     const { userRole, isLoading: loadingCtx } = useCash()
 
-    const [vista, setVista] = useState<'talentos' | 'marcas' | 'shows' | 'obras' | 'solicitudes' | 'busquedas' | 'perfiles'>('talentos')
+    const [vista, setVista] = useState<'talentos' | 'marcas' | 'shows' | 'obras' | 'solicitudes' | 'busquedas' | 'perfiles' | 'contrataciones'>('talentos')
     const [talentos, setTalentos] = useState<Talento[]>([])
     const [loading, setLoading] = useState(true)
     const [modalOpen, setModalOpen] = useState(false)
@@ -90,6 +91,25 @@ export default function TalentsAdminPage() {
     const [procesandoPerfil, setProcesandoPerfil] = useState(false)
     const cargarPerfiles = () => { listPerfilesConCuentaAction().then(d => setPerfiles(d)).catch(() => { }) }
     const sinPublicarCount = perfiles.filter(p => p.acuerdo_aceptado && !p.aceptado).length
+
+    // Solicitudes de contratación (clientes que piden un talento desde la vitrina)
+    const [contrataciones, setContrataciones] = useState<any[]>([])
+    const [procesandoContr, setProcesandoContr] = useState(false)
+    const cargarContrataciones = () => { listSolicitudesAction().then(d => setContrataciones(d)).catch(() => { }) }
+    const contrPendientes = contrataciones.filter(c => !c.atendido).length
+    const handleToggleAtendido = async (c: any) => {
+        setProcesandoContr(true)
+        const res = await marcarSolicitudAtendidaAction(c.id, !c.atendido)
+        setProcesandoContr(false)
+        if (res.success) { toast.success(c.atendido ? 'Marcada como pendiente' : 'Marcada como atendida'); cargarContrataciones() } else toast.error(res.error || 'Error')
+    }
+    const handleEliminarContr = async (c: any) => {
+        if (!confirm('¿Eliminar esta solicitud de contratación? No se puede deshacer.')) return
+        setProcesandoContr(true)
+        const res = await eliminarSolicitudAction(c.id)
+        setProcesandoContr(false)
+        if (res.success) { toast.success('Solicitud eliminada'); cargarContrataciones() } else toast.error(res.error || 'Error')
+    }
 
     // Crear cuenta de talento "a mano" (le generamos usuario y contraseña)
     const [modalCrearCuenta, setModalCrearCuenta] = useState(false)
@@ -216,6 +236,7 @@ export default function TalentsAdminPage() {
             .catch(() => {})
             .finally(() => setLoading(false))
         cargarPerfiles()
+        cargarContrataciones()
     }, [userRole])
 
     const abrirNuevaBusqueda = () => { setBusquedaForm({ titulo: '', descripcion: '', requisitos: '', ubicacion: '', categoria: '', fecha_limite: '', activa: true }); setModalBusqueda(true) }
@@ -535,8 +556,12 @@ export default function TalentsAdminPage() {
                                 Perfiles
                                 {sinPublicarCount > 0 && <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${vista === 'perfiles' ? 'bg-white text-black' : 'bg-black text-white'}`}>{sinPublicarCount}</span>}
                             </button>
+                            <button onClick={() => setVista('contrataciones')} className={`px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 ${vista === 'contrataciones' ? 'bg-black text-white' : 'text-neutral-500 hover:text-black'}`}>
+                                Contrataciones
+                                {contrPendientes > 0 && <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${vista === 'contrataciones' ? 'bg-white text-black' : 'bg-black text-white'}`}>{contrPendientes}</span>}
+                            </button>
                         </div>
-                        {vista !== 'solicitudes' && vista !== 'perfiles' && (
+                        {vista !== 'solicitudes' && vista !== 'perfiles' && vista !== 'contrataciones' && (
                             <button onClick={() => vista === 'talentos' ? abrirNuevo() : vista === 'marcas' ? abrirNuevaMarca() : vista === 'shows' ? abrirNuevoShow() : vista === 'obras' ? abrirNuevaObra() : abrirNuevaBusqueda()} className="bg-black text-white font-bold uppercase px-5 py-3 text-xs tracking-widest hover:bg-neutral-800 transition-colors flex items-center gap-2">
                                 <Plus size={16} /> {vista === 'busquedas' ? 'Nueva busqueda' : vista === 'shows' ? 'Nuevo show' : vista === 'obras' ? 'Nueva obra' : 'Nuevo'}
                             </button>
@@ -778,6 +803,56 @@ export default function TalentsAdminPage() {
                         </div>
                     )}
                 </>)}
+
+                {/* CONTRATACIONES — clientes que pidieron un talento desde la vitrina */}
+                {vista === 'contrataciones' && (
+                    contrataciones.length === 0 ? (
+                        <div className="py-20 text-center border-2 border-dashed border-neutral-200 rounded-2xl">
+                            <Inbox className="mx-auto mb-3 text-neutral-300" size={32} />
+                            <p className="text-neutral-400 font-bold uppercase text-xs">Todavía no llegaron solicitudes de contratación.</p>
+                            <p className="text-neutral-400 text-[11px] mt-1">Cuando alguien toque "Solicitar este talento" en la vitrina, aparece acá.</p>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {contrataciones.map(c => {
+                                const esWa = /^\+?[\d\s()-]{6,}$/.test((c.cliente_contacto || '').trim())
+                                const waNum = (c.cliente_contacto || '').replace(/[^\d]/g, '')
+                                return (
+                                    <div key={c.id} className={`border rounded-xl p-4 ${c.atendido ? 'border-neutral-200 bg-neutral-50 opacity-70' : 'border-black/10 bg-white'}`}>
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <h3 className="text-sm font-black uppercase tracking-wide truncate">{c.cliente_nombre}</h3>
+                                                    {c.cliente_empresa && <span className="text-[10px] uppercase tracking-widest text-neutral-500 bg-neutral-100 px-2 py-0.5 rounded">{c.cliente_empresa}</span>}
+                                                    {c.atendido
+                                                        ? <span className="text-[9px] font-bold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">Atendida</span>
+                                                        : <span className="text-[9px] font-bold uppercase tracking-widest text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Nueva</span>}
+                                                </div>
+                                                <p className="text-[11px] text-neutral-500 mt-1">
+                                                    Pide: <span className="font-semibold text-neutral-700">{c.talento_nombre || '—'}</span>
+                                                    {' · '}{c.created_at ? new Date(c.created_at).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''}
+                                                </p>
+                                                <p className="text-xs text-neutral-700 mt-1.5">Contacto: <span className="font-semibold">{c.cliente_contacto}</span></p>
+                                                {c.mensaje && <p className="text-xs text-neutral-600 mt-1.5 whitespace-pre-wrap border-l-2 border-neutral-200 pl-2">{c.mensaje}</p>}
+                                            </div>
+                                            <div className="flex flex-col gap-1.5 shrink-0">
+                                                {esWa
+                                                    ? <a href={`https://wa.me/${waNum}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-2 rounded hover:bg-emerald-700 transition-colors"><MessageCircle size={13} /> WhatsApp</a>
+                                                    : <a href={`mailto:${c.cliente_contacto}`} className="flex items-center gap-1.5 bg-black text-white text-[10px] font-bold uppercase tracking-widest px-3 py-2 rounded hover:bg-neutral-800 transition-colors"><ExternalLink size={13} /> Email</a>}
+                                                <button disabled={procesandoContr} onClick={() => handleToggleAtendido(c)} className="flex items-center gap-1.5 border border-neutral-300 text-[10px] font-bold uppercase tracking-widest px-3 py-2 rounded hover:bg-neutral-100 transition-colors disabled:opacity-50">
+                                                    <Check size={13} /> {c.atendido ? 'Reabrir' : 'Atendida'}
+                                                </button>
+                                                <button disabled={procesandoContr} onClick={() => handleEliminarContr(c)} className="flex items-center gap-1.5 text-neutral-400 text-[10px] font-bold uppercase tracking-widest px-3 py-2 rounded hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50">
+                                                    <Trash2 size={13} /> Eliminar
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    )
+                )}
 
                 {/* BÚSQUEDAS PERSONALIZADAS */}
                 {vista === 'busquedas' && (

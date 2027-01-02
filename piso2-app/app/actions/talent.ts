@@ -214,6 +214,36 @@ export async function crearSolicitudTalentoAction(payload: {
     return { success: true }
 }
 
+// Lista para el admin las solicitudes de contratación recibidas (clientes que
+// pidieron un talento desde la vitrina). Antes no se veían en ningún lado.
+export async function listSolicitudesAction() {
+    const perm = await requireAdmin()
+    if (!perm.ok) return []
+    const admin = getAdminClient()
+    const { data } = await admin.from('talent_solicitudes')
+        .select('id, created_at, talento_nombre, cliente_nombre, cliente_contacto, cliente_empresa, mensaje, atendido')
+        .order('created_at', { ascending: false })
+    return data || []
+}
+
+export async function marcarSolicitudAtendidaAction(id: string, atendido: boolean) {
+    const perm = await requireAdmin()
+    if (!perm.ok) return { success: false, error: perm.error }
+    const admin = getAdminClient()
+    const { error } = await admin.from('talent_solicitudes').update({ atendido }).eq('id', id)
+    if (error) return { success: false, error: error.message }
+    return { success: true }
+}
+
+export async function eliminarSolicitudAction(id: string) {
+    const perm = await requireAdmin()
+    if (!perm.ok) return { success: false, error: perm.error }
+    const admin = getAdminClient()
+    const { error } = await admin.from('talent_solicitudes').delete().eq('id', id)
+    if (error) return { success: false, error: error.message }
+    return { success: true }
+}
+
 // ============================================================================
 // POSTULACIONES — gente logueada que quiere SER talento
 // ============================================================================
