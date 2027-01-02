@@ -193,9 +193,16 @@ export async function crearSolicitudTalentoAction(payload: {
         return { success: false, error: 'Completá tu nombre y un medio de contacto.' }
     }
 
+    // talento_id es uuid (de la tabla `talentos`). Los perfiles de la vitrina llegan
+    // con prefijo "p-"/"p:" (no son uuid válido), así que NO se guardan ahí: usamos
+    // null y alcanza con talento_nombre para identificar a quién se solicitó.
+    const esUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
+    const rawId = (payload.talentoId || '').trim()
+    const talentoId = esUuid(rawId) ? rawId : null
+
     const admin = getAdminClient()
     const { error } = await admin.from('talent_solicitudes').insert({
-        talento_id: payload.talentoId || null,
+        talento_id: talentoId,
         talento_nombre: payload.talentoNombre || null,
         cliente_nombre: payload.clienteNombre.trim(),
         cliente_contacto: payload.clienteContacto.trim(),
