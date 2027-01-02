@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { optimizeImage } from '@/utils/optimizeImage'
-import { getMiPerfilAction, guardarMiPerfilAction, firmarAcuerdoMiPerfilAction, logoutTalentoAction, type MiPerfil } from '@/app/actions/talent-auth'
+import { getMiPerfilAction, guardarMiPerfilAction, firmarAcuerdoMiPerfilAction, logoutTalentoAction, setMiDisponibilidadAction, type MiPerfil } from '@/app/actions/talent-auth'
 import { toast, Toaster } from 'sonner'
 import { Loader2, Upload, X, LogOut, CheckCircle2, Clock, FileSignature, Eraser, ArrowRight } from 'lucide-react'
 import { playfair as serif, montserrat as sans } from '@/app/fonts'
@@ -116,6 +116,18 @@ export default function MiPerfilPage() {
         if (res.ok) toast.success('Perfil guardado')
         else toast.error(res.error || 'No se pudo guardar')
         setGuardando(false)
+    }
+
+    const [guardandoDisp, setGuardandoDisp] = useState(false)
+    const toggleDisponible = async () => {
+        if (!p) return
+        const nuevo = !p.disponible
+        set({ disponible: nuevo })            // feedback inmediato
+        setGuardandoDisp(true)
+        const res = await setMiDisponibilidadAction(nuevo)
+        setGuardandoDisp(false)
+        if (res.ok) toast.success(nuevo ? 'Estás disponible ✓' : 'Marcado como no disponible')
+        else { set({ disponible: !nuevo }); toast.error(res.error || 'No se pudo actualizar') }
     }
 
     const cerrar = async () => { await logoutTalentoAction(); router.replace('/talent/login') }
@@ -350,11 +362,26 @@ export default function MiPerfilPage() {
                 {/* VIDEOS */}
                 <div>
                     <label className={labelCls}>Video secuencia profesional <span className="text-neutral-400 normal-case tracking-normal">(hasta 3 links)</span></label>
+                    <div className="mb-2.5 text-[11px] leading-relaxed text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        ⚠️ <b>Importante:</b> si usás Google Drive, compartí el video como <b>"Cualquiera con el enlace"</b> (no "Restringido"), y pegá el link de un <b>archivo</b> de video, no de una carpeta. Si no, el video no se va a ver en tu ficha.
+                    </div>
                     <div className="space-y-2.5">
                         {[0, 1, 2].map(i => (
-                            <input key={i} type="url" value={(p.videos || [])[i] || ''} onChange={e => setVideo(i, e.target.value)} className={inputCls} placeholder={i === 0 ? 'Link de Google Drive o video subido' : 'Otro link (opcional)'} />
+                            <input key={i} type="url" value={(p.videos || [])[i] || ''} onChange={e => setVideo(i, e.target.value)} className={inputCls} placeholder={i === 0 ? 'Link de Drive (público), YouTube, Vimeo o Instagram' : 'Otro link (opcional)'} />
                         ))}
                     </div>
+                </div>
+
+                {/* DISPONIBILIDAD */}
+                <div className="flex items-center justify-between gap-4 border border-neutral-200 rounded-lg px-4 py-3.5">
+                    <div>
+                        <p className="text-sm font-semibold text-neutral-900">¿Estás disponible ahora?</p>
+                        <p className="text-[11px] text-neutral-500 mt-0.5">Lo ven Piso 2 y quienes buscan talento. Si estás de viaje o sin agenda, apagalo.</p>
+                    </div>
+                    <button onClick={toggleDisponible} disabled={guardandoDisp} type="button"
+                        className={`shrink-0 relative w-14 h-8 rounded-full transition-colors ${p.disponible ? 'bg-emerald-600' : 'bg-neutral-300'}`}>
+                        <span className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-all ${p.disponible ? 'left-7' : 'left-1'}`} />
+                    </button>
                 </div>
 
                 <button onClick={guardar} disabled={guardando || !!subiendo}

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Instagram, Mail, Loader2, ArrowLeft, MapPin, CalendarDays, ArrowRight, Play } from 'lucide-react'
 import { playfair as serif, montserrat as sans } from '@/app/fonts'
 import { getTalentosPublicosAction, getMarcasPublicasAction, getBusquedasActivasAction, getShowsPublicosAction, getObrasActivasAction, type TalentoPublico, type MarcaPublica, type BusquedaPublica, type ShowPublico, type ObraPublica } from '@/app/actions/talent'
+import TalentDirectory from './TalentDirectory'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,6 +80,7 @@ export default async function TalentHome() {
                 <nav className="mt-8 flex flex-wrap items-center justify-center gap-6 md:gap-10 text-[10px] md:text-[11px] font-semibold tracking-[0.2em] uppercase text-neutral-600">
                     <a href="#inicio" className="hover:text-black transition-colors">Inicio</a>
                     <a href="#nosotros" className="hover:text-black transition-colors">Nosotros</a>
+                    <a href="#talentos" className="hover:text-black transition-colors">Talentos</a>
                     <a href="#obras" className="hover:text-black transition-colors">Obras</a>
                     <a href="#busquedas" className="hover:text-black transition-colors">Búsquedas</a>
                     <a href="#marcas" className="hover:text-black transition-colors">Con quién trabajamos</a>
@@ -133,6 +135,9 @@ export default async function TalentHome() {
                             </div>
                         </section>
                     )}
+
+                    {/* DIRECTORIO DE TALENTOS (con filtros) */}
+                    <TalentDirectory talentos={talentos} />
 
                     {/* SHOWS (oculto por ahora) */}
                     {false && shows.length > 0 && (

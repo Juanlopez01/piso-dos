@@ -3,19 +3,10 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, Loader2, X, Send, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, Loader2, X, Send, CheckCircle2, Play, ExternalLink } from 'lucide-react'
 import { montserrat } from '@/app/fonts'
 import { getTalentoAction, crearSolicitudTalentoAction, type TalentoPublico } from '@/app/actions/talent'
-
-// Convierte un link de YouTube/Vimeo en URL embebible
-function toEmbed(url: string | null): string | null {
-    if (!url) return null
-    const yt = url.match(/(?:youtube\.com\/.*[?&]v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([\w-]{11})/)
-    if (yt) return `https://www.youtube.com/embed/${yt[1]}`
-    const vm = url.match(/vimeo\.com\/(?:video\/)?(\d+)/)
-    if (vm) return `https://player.vimeo.com/video/${vm[1]}`
-    return url
-}
+import { parseVideo } from '@/lib/talent-video'
 
 export default function TalentoDetallePage() {
     const params = useParams()
@@ -27,6 +18,7 @@ export default function TalentoDetallePage() {
     const [form, setForm] = useState({ nombre: '', contacto: '', empresa: '', mensaje: '' })
     const [enviando, setEnviando] = useState(false)
     const [enviado, setEnviado] = useState(false)
+    const [waUrl, setWaUrl] = useState('')
     const [error, setError] = useState('')
 
     useEffect(() => {
@@ -48,10 +40,12 @@ export default function TalentoDetallePage() {
         })
         setEnviando(false)
         if (res.success) {
-            setEnviado(true)
-            // Además de quedar registrada, avisamos por WhatsApp a Piso 2.
+            // La solicitud ya quedó registrada en Piso 2. Además dejamos listo un
+            // botón para avisar por WhatsApp (no lo abrimos solos: el bloqueador de
+            // pop-ups lo cortaría y parecería que falló).
             const msg = `Hola! Consulta de contratación por *${t!.nombre}* (Piso2 Talent).\nNombre: ${form.nombre}\nContacto: ${form.contacto}${form.empresa ? `\nEmpresa: ${form.empresa}` : ''}${form.mensaje ? `\nMensaje: ${form.mensaje}` : ''}`
-            window.open(`https://wa.me/5491155163773?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
+            setWaUrl(`https://wa.me/5491155163773?text=${encodeURIComponent(msg)}`)
+            setEnviado(true)
         }
         else setError(res.error || 'No se pudo enviar. Intentá de nuevo.')
     }
@@ -65,7 +59,7 @@ export default function TalentoDetallePage() {
     )
 
     const listaVideos = (t.videos && t.videos.length ? t.videos : (t.video_url ? [t.video_url] : []))
-    const embeds = listaVideos.map(v => ({ raw: v, embed: toEmbed(v) })).filter(x => x.embed)
+    const reels = listaVideos.map(v => parseVideo(v)).filter((x): x is NonNullable<typeof x> => !!x)
     const esObra = t.categoria === 'obras'
 
     return (
@@ -103,19 +97,42 @@ export default function TalentoDetallePage() {
                     {/* INFO */}
                     <div className="lg:pt-4">
                         <p className="text-[11px] font-bold tracking-[0.4em] uppercase text-neutral-400 mb-3">{t.categoria === 'obras' ? 'Obra / Compañía' : t.categoria === 'mujeres' ? 'Mujeres' : 'Varones'}</p>
-                        <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none">{t.nombre}</h1>
+                        <div className="flex items-center gap-2 flex-wrap mt-4">
+                            <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none">{t.nombre}</h1>
+                        </div>
                         {t.disciplina && <p className="mt-3 text-neutral-500 uppercase tracking-widest text-sm">{t.disciplina}</p>}
+                        <div className="mt-3 flex items-center gap-2 flex-wrap">
+                            {!esObra && (
+                                <span className={`text-[10px] font-bold uppercase tracking-[0.15em] px-2.5 py-1 ${t.disponible ? 'bg-emerald-600 text-white' : 'bg-neutral-200 text-neutral-500'}`}>
+                                    {t.disponible ? 'Disponible ahora' : 'No disponible'}
+                                </span>
+                            )}
+                            {t.nacionalidad && <span className="text-[10px] font-bold uppercase tracking-[0.15em] px-2.5 py-1 border border-neutral-300 text-neutral-600">{t.nacionalidad}</span>}
+                        </div>
 
                         {t.bio && <p className="mt-8 text-neutral-600 leading-relaxed font-light whitespace-pre-wrap">{t.bio}</p>}
 
-                        {embeds.length > 0 && (
+                        {reels.length > 0 && (
                             <div className="mt-8">
-                                <p className="text-[10px] font-bold tracking-[0.3em] uppercase text-neutral-400 mb-3">{embeds.length > 1 ? 'Reels' : 'Reel'}</p>
+                                <p className="text-[10px] font-bold tracking-[0.3em] uppercase text-neutral-400 mb-3">{reels.length > 1 ? 'Reels' : 'Reel'}</p>
                                 <div className="space-y-4">
-                                    {embeds.map((e, i) => (
-                                        <div key={i} className="w-full bg-black" style={{ aspectRatio: '16 / 9' }}>
-                                            <iframe src={e.embed!} className="w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen title={`Reel ${i + 1} ${t.nombre}`} />
-                                        </div>
+                                    {reels.map((e, i) => (
+                                        e.tipo === 'archivo' ? (
+                                            <video key={i} src={e.raw} controls playsInline className="w-full bg-black" style={{ aspectRatio: '16 / 9' }} />
+                                        ) : e.embed ? (
+                                            <div key={i}>
+                                                <div className="w-full bg-black" style={{ aspectRatio: '16 / 9' }}>
+                                                    <iframe src={e.embed} className="w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen title={`Reel ${i + 1} ${t.nombre}`} />
+                                                </div>
+                                                <a href={e.raw} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 mt-1.5 text-[10px] uppercase tracking-widest text-neutral-400 hover:text-black transition-colors">
+                                                    <ExternalLink size={11} /> Abrir en pantalla completa
+                                                </a>
+                                            </div>
+                                        ) : (
+                                            <a key={i} href={e.raw} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-3 w-full bg-neutral-900 text-white hover:bg-black transition-colors" style={{ aspectRatio: '16 / 9' }}>
+                                                <Play size={22} /> <span className="text-xs font-bold uppercase tracking-[0.2em]">Ver reel {reels.length > 1 ? i + 1 : ''} ↗</span>
+                                            </a>
+                                        )
                                     ))}
                                 </div>
                             </div>
@@ -143,7 +160,12 @@ export default function TalentoDetallePage() {
                                 <CheckCircle2 className="mx-auto text-black mb-4" size={40} />
                                 <h3 className="text-xl font-black uppercase tracking-tighter">¡Solicitud enviada!</h3>
                                 <p className="text-neutral-500 text-sm mt-2 font-light">Piso 2 se va a contactar con vos a la brevedad.</p>
-                                <button onClick={() => setModalOpen(false)} className="mt-6 text-xs uppercase tracking-widest underline">Cerrar</button>
+                                {waUrl && (
+                                    <a href={waUrl} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center justify-center gap-2 bg-emerald-600 text-white font-bold uppercase px-6 py-3 text-xs tracking-[0.2em] hover:bg-emerald-700 transition-colors">
+                                        <Send size={14} /> Avisar por WhatsApp
+                                    </a>
+                                )}
+                                <button onClick={() => setModalOpen(false)} className="mt-5 block mx-auto text-xs uppercase tracking-widest underline">Cerrar</button>
                             </div>
                         ) : (
                             <>

@@ -67,6 +67,9 @@ export type TalentoPublico = {
     nombre: string
     categoria: 'mujeres' | 'varones' | 'obras'
     disciplina: string | null
+    disciplinas: string[]          // rubros para filtrar (Bailarín/a, Actor/Actriz, Cantante, Modelo…)
+    nacionalidad: string | null
+    disponible: boolean            // "disponible ahora"
     bio: string | null
     fotos: string[]
     video_url: string | null
@@ -78,16 +81,20 @@ export type TalentoPublico = {
 // igual que un talento curado. El id lleva el prefijo "p-" para distinguirlo del
 // id de la tabla `talentos` al abrir la ficha. (Usamos "-" y no ":" porque el ":"
 // en la URL se escapa a %3A y rompía la apertura de la ficha.)
-const PERFIL_VITRINA_COLS = 'id, nombre, sexo, talentos, disciplina, descripcion, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos'
+const PERFIL_VITRINA_COLS = 'id, nombre, sexo, talentos, disciplina, nacionalidad, disponible, descripcion, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos'
 function perfilAVitrina(p: any): TalentoPublico {
     const fotos = [p.foto_primer_plano, p.foto_cuerpo_entero, p.foto_plano_americano, p.foto_artistica, ...(p.fotos_extra || [])].filter(Boolean)
     const videos = (p.videos || []).filter(Boolean)
-    const disciplina = (p.talentos && p.talentos.length) ? p.talentos.join(' · ') : (p.disciplina || null)
+    const disciplinas = (p.talentos && p.talentos.length) ? p.talentos : (p.disciplina ? [p.disciplina] : [])
+    const disciplina = disciplinas.length ? disciplinas.join(' · ') : null
     return {
         id: `p-${p.id}`,
         nombre: p.nombre,   // solo el nombre (el apellido es interno)
         categoria: ['mujeres', 'varones'].includes(p.sexo) ? p.sexo : 'mujeres',
         disciplina,
+        disciplinas,
+        nacionalidad: p.nacionalidad || null,
+        disponible: p.disponible !== false,   // default true si la columna es null
         bio: p.descripcion || null,
         fotos,
         video_url: videos[0] || null,
@@ -96,12 +103,31 @@ function perfilAVitrina(p: any): TalentoPublico {
     }
 }
 
+// Talento curado (tabla `talentos`) → forma pública, con los mismos campos nuevos.
+function curadoAVitrina(t: any): TalentoPublico {
+    const disciplinas = t.disciplina ? String(t.disciplina).split(/[·,]/).map((s: string) => s.trim()).filter(Boolean) : []
+    return {
+        id: t.id,
+        nombre: t.nombre,
+        categoria: t.categoria,
+        disciplina: t.disciplina || null,
+        disciplinas,
+        nacionalidad: t.nacionalidad || null,
+        disponible: t.disponible !== false,
+        bio: t.bio || null,
+        fotos: t.fotos || [],
+        video_url: t.video_url || null,
+        videos: t.videos || [],
+        destacado: !!t.destacado,
+    }
+}
+
 // Vitrina pública: talentos curados (destacados primero) + perfiles aceptados.
 export async function getTalentosPublicosAction(): Promise<TalentoPublico[]> {
     const admin = getAdminClient()
     const [tal, perf] = await Promise.all([
         admin.from('talentos')
-            .select('id, nombre, categoria, disciplina, bio, fotos, video_url, videos, destacado')
+            .select('id, nombre, categoria, disciplina, nacionalidad, disponible, bio, fotos, video_url, videos, destacado')
             .eq('activo', true)
             .order('destacado', { ascending: false })
             .order('orden', { ascending: true })
@@ -112,7 +138,7 @@ export async function getTalentosPublicosAction(): Promise<TalentoPublico[]> {
             .eq('acuerdo_aceptado', true)
             .order('nombre', { ascending: true }),
     ])
-    const curados = (tal.data || []) as TalentoPublico[]
+    const curados = (tal.data || []).map(curadoAVitrina)
     const perfiles = (perf.data || []).map(perfilAVitrina)
     return [...curados, ...perfiles]
 }
@@ -134,11 +160,11 @@ export async function getTalentoAction(id: string): Promise<TalentoPublico | nul
     }
     const { data } = await admin
         .from('talentos')
-        .select('id, nombre, categoria, disciplina, bio, fotos, video_url, videos, destacado')
+        .select('id, nombre, categoria, disciplina, nacionalidad, disponible, bio, fotos, video_url, videos, destacado')
         .eq('id', clean)
         .eq('activo', true)
         .maybeSingle()
-    return (data as TalentoPublico) || null
+    return data ? curadoAVitrina(data) : null
 }
 
 export type MarcaPublica = { id: string; nombre: string; logo_url: string; link: string | null }
@@ -459,7 +485,7 @@ export async function listPerfilesConCuentaAction() {
     if (!perm.ok) return []
     const admin = getAdminClient()
     const { data } = await admin.from('talent_perfiles')
-        .select('id, created_at, email, nombre, apellido, telefono, instagram, edad, altura, sexo, talentos, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos, acuerdo_aceptado, acuerdo_version, firma_url, firma_fecha, firma_aclaracion, firma_dni, completo, aceptado')
+        .select('id, created_at, email, nombre, apellido, telefono, instagram, edad, altura, sexo, nacionalidad, disponible, talentos, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos, acuerdo_aceptado, acuerdo_version, firma_url, firma_fecha, firma_aclaracion, firma_dni, completo, aceptado')
         .not('password_hash', 'is', null)   // solo los que tienen cuenta
         .order('created_at', { ascending: false })
     return data || []
@@ -515,6 +541,16 @@ export async function togglePerfilAceptadoAction(id: string, aceptado: boolean) 
         if (!data?.acuerdo_aceptado) return { success: false, error: 'No se puede publicar: el talento todavía no firmó el acuerdo.' }
     }
     const { error } = await admin.from('talent_perfiles').update({ aceptado }).eq('id', id)
+    if (error) return { success: false, error: error.message }
+    return { success: true }
+}
+
+// Marca un perfil como "disponible ahora" o no (lo ve el admin en el panel).
+export async function togglePerfilDisponibleAction(id: string, disponible: boolean) {
+    const perm = await requireAdmin()
+    if (!perm.ok) return { success: false, error: perm.error }
+    const admin = getAdminClient()
+    const { error } = await admin.from('talent_perfiles').update({ disponible }).eq('id', id)
     if (error) return { success: false, error: error.message }
     return { success: true }
 }

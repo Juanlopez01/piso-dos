@@ -14,7 +14,7 @@ import {
     getTalentDashboardDataAction, listTalentosParaBusquedaAction, agregarTalentoABusquedaAction, type TalentoParaBusqueda,
     listObrasAdminAction, upsertObraAction, toggleObraActivaAction, eliminarObraAction,
     listPostulacionesObraAction, cambiarEstadoPostObraAction, eliminarPostObraAction,
-    listPerfilesConCuentaAction, togglePerfilAceptadoAction, eliminarPerfilConCuentaAction, crearCuentaTalentoAdminAction,
+    listPerfilesConCuentaAction, togglePerfilAceptadoAction, togglePerfilDisponibleAction, eliminarPerfilConCuentaAction, crearCuentaTalentoAdminAction,
     acortarLinkAction
 } from '@/app/actions/talent'
 import { toast, Toaster } from 'sonner'
@@ -118,6 +118,17 @@ export default function TalentsAdminPage() {
         if (res.success) {
             toast.success(p.aceptado ? 'Oculto de la vitrina' : 'Publicado en la vitrina')
             setPerfilSel((s: any) => s && s.id === p.id ? { ...s, aceptado: !p.aceptado } : s)
+            cargarPerfiles()
+        } else toast.error(res.error || 'Error')
+    }
+    const handleToggleDisponible = async (p: any) => {
+        const nuevo = p.disponible === false   // null/undefined → true; false → true; true → false
+        setProcesandoPerfil(true)
+        const res = await togglePerfilDisponibleAction(p.id, nuevo)
+        setProcesandoPerfil(false)
+        if (res.success) {
+            toast.success(nuevo ? 'Marcado como disponible' : 'Marcado como no disponible')
+            setPerfilSel((s: any) => s && s.id === p.id ? { ...s, disponible: nuevo } : s)
             cargarPerfiles()
         } else toast.error(res.error || 'Error')
     }
@@ -1260,6 +1271,10 @@ export default function TalentsAdminPage() {
                                                 className={`w-full font-semibold uppercase tracking-[0.15em] text-xs py-3 transition-colors disabled:opacity-40 flex items-center justify-center gap-2 ${perfilSel.aceptado ? 'border border-neutral-300 hover:border-black' : 'bg-neutral-900 text-white hover:bg-black'}`}>
                                                 {procesandoPerfil ? <Loader2 size={14} className="animate-spin" /> : (perfilSel.aceptado ? <EyeOff size={15} /> : <Eye size={15} />)}
                                                 {perfilSel.aceptado ? 'Ocultar de la vitrina' : 'Publicar en la vitrina'}
+                                            </button>
+                                            <button disabled={procesandoPerfil} onClick={() => handleToggleDisponible(perfilSel)}
+                                                className={`w-full font-semibold uppercase tracking-[0.15em] text-xs py-2.5 transition-colors disabled:opacity-40 flex items-center justify-center gap-2 ${perfilSel.disponible !== false ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-neutral-300 hover:border-black text-neutral-600'}`}>
+                                                {perfilSel.disponible !== false ? 'Disponible ahora ✓ (tocá para marcar no disponible)' : 'No disponible — marcar disponible'}
                                             </button>
                                             <button disabled={procesandoPerfil} onClick={() => handleEliminarPerfil(perfilSel.id)} className="w-full border border-neutral-300 hover:border-red-500 hover:text-red-500 py-2.5 text-[11px] font-semibold uppercase tracking-[0.15em] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40">
                                                 <Trash2 size={14} /> Eliminar perfil

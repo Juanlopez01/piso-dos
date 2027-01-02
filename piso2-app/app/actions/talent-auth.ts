@@ -61,6 +61,7 @@ export type MiPerfil = {
     foto_artistica: string | null
     fotos_extra: string[]
     videos: string[]
+    disponible: boolean
     acuerdo_aceptado: boolean
     acuerdo_version: string | null
     firma_fecha: string | null
@@ -69,7 +70,7 @@ export type MiPerfil = {
     completo: boolean
 }
 
-const CAMPOS = 'id, email, nombre, apellido, fecha_nacimiento, edad, sexo, nacionalidad, reside_argentina, direccion, instagram, telefono, altura, peso, idiomas, talle_remera, talle_pantalon, talle_calzado, talentos, descripcion, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos, acuerdo_aceptado, acuerdo_version, firma_fecha, contrato_adjunto_url, aceptado, completo'
+const CAMPOS = 'id, email, nombre, apellido, fecha_nacimiento, edad, sexo, nacionalidad, reside_argentina, direccion, instagram, telefono, altura, peso, idiomas, talle_remera, talle_pantalon, talle_calzado, talentos, descripcion, foto_primer_plano, foto_cuerpo_entero, foto_plano_americano, foto_artistica, fotos_extra, videos, disponible, acuerdo_aceptado, acuerdo_version, firma_fecha, contrato_adjunto_url, aceptado, completo'
 
 function aMiPerfil(d: any): MiPerfil {
     return {
@@ -83,6 +84,7 @@ function aMiPerfil(d: any): MiPerfil {
         foto_primer_plano: d.foto_primer_plano ?? null, foto_cuerpo_entero: d.foto_cuerpo_entero ?? null,
         foto_plano_americano: d.foto_plano_americano ?? null, foto_artistica: d.foto_artistica ?? null,
         fotos_extra: d.fotos_extra || [], videos: d.videos || [],
+        disponible: d.disponible !== false,
         acuerdo_aceptado: !!d.acuerdo_aceptado, acuerdo_version: d.acuerdo_version ?? null,
         firma_fecha: d.firma_fecha ?? null, contrato_adjunto_url: d.contrato_adjunto_url ?? null,
         aceptado: !!d.aceptado, completo: !!d.completo,
@@ -231,6 +233,17 @@ export async function guardarMiPerfilAction(payload: {
     const { error } = await admin.from('talent_perfiles').update(row).eq('id', perfilId)
     if (error) return { ok: false, error: error.message }
     await recomputarCompleto(admin, perfilId)
+    return { ok: true }
+}
+
+// El talento marca si está "disponible ahora" (lo ve el admin y la vitrina).
+export async function setMiDisponibilidadAction(disponible: boolean): Promise<{ ok: boolean; error?: string }> {
+    const perfilId = await leerSesionTalento()
+    if (!perfilId) return { ok: false, error: 'Tenés que iniciar sesión.' }
+    const admin = getAdminClient()
+    const { error } = await admin.from('talent_perfiles')
+        .update({ disponible, updated_at: new Date().toISOString() }).eq('id', perfilId)
+    if (error) return { ok: false, error: error.message }
     return { ok: true }
 }
 
